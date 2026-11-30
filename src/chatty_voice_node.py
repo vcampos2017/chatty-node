@@ -25,6 +25,8 @@ import bedtime  # the bedtime wind-down: tomorrow's numbers, the node roll call,
 import rain_hold  # no "the plants are thirsty" nag right after rain or just before it
 import watering_tip  # "It rained, you can skip watering the outdoor plants today" (never touches the hoses)
 import rain_watch  # "Hey, hey! Rain in about an hour. Close the windows!" (hourly NWS forecast)
+import forecaster  # her weather forecaster hat + heads-ups for storms, freezes, wind, heat ahead
+import pollen  # the pollen forecast (Google Pollen API, free allowance; off without a key)
 import node_feed  # tides + the time on MQTT for the small Matrix node
 import whisper_stt  # sharper ears: local Whisper for the question after "Hey Chatty"
 import self_care  # she watches her own temperature, power, disk, Ollama and mic, and asks for help
@@ -399,6 +401,17 @@ def say(text: str, mood: str = "speaking"):
     flush_audio()
 
 
+def weather_say(text: str, mood: str = "speaking"):
+    """Weather talk: she puts on her forecaster hat while she says it (forecast_hat.py)."""
+    if forecaster.HAT:
+        face.forecast_hat(True)
+    try:
+        say(text, mood)
+    finally:
+        if forecaster.HAT:
+            face.forecast_hat(False)
+
+
 def imagine_out_loud(idea: str, intro: bool = False):
     """The imagination moment: her hands sweep a rainbow open, then she says the idea."""
     face.state("imagine")
@@ -483,9 +496,19 @@ red = red_alert.RedAlert()      # a Tornado Warning for this spot turns on Red A
 red_test_wanted = None          # "redalert:test[:phone]" from `python3 src/red_alert.py --test`
 red_test_phone = False
 
+# the forecast desk: storms, freezes, strong wind or big heat in the next day and a half (NWS)
+desk = forecaster.Desk(alerts=lambda: alert_watch.active, tucked_in=lambda now: winddown_done(now),
+                       publish=node_net.publish)
+desk.start()
+
+# the pollen forecast (only with CHATTY_POLLEN_KEY; a few lookups a day, inside the free allowance)
+pollen_watch = pollen.Pollen(publish=node_net.publish)
+pollen_watch.start()
+
 # the morning briefing (default 7:30, after night mode ends): weather, rain chances, the nodes
 morning = morning_briefing.Briefing(mesh=node_net, raining=lambda: sky_watch.raining,
-                                   water_tip=water_tip.briefing_line)
+                                   water_tip=water_tip.briefing_line,
+                                   more=[desk.briefing_line, pollen_watch.briefing_line])
 
 # a heads-up before forecast rain arrives; the news goes on the node network too
 rain_ahead = rain_watch.RainWatch(publish=node_net.publish, raining=lambda: sky_watch.raining,
@@ -562,13 +585,14 @@ season_day = seasons.SeasonDay(home=anyone_home, send=face.send)
 
 # the things she says on her own, asked in this order each round (first one wins)
 extras = announcements.Lineup([
-    announcements.Announcer("morning_briefing", "Morning briefing", morning.due),
-    announcements.Announcer("bedtime", "Bedtime", winddown.due, after="tuck_in"),
+    announcements.Announcer("morning_briefing", "Morning briefing", morning.due, hat=True),
+    announcements.Announcer("bedtime", "Bedtime", winddown.due, after="tuck_in", hat=True),
     announcements.Announcer("thanksgiving", "Thanksgiving", feast.due, after="thanksgiving"),
     announcements.Announcer("season", "Season", season_day.due, after="season"),
-    announcements.Announcer("rain_ahead", "Rain watch", rain_ahead.due),
-    announcements.Announcer("watering_tip", "Watering tip", water_tip.due),
-    announcements.Announcer("trends", "Weather trends", trend_watch.due),
+    announcements.Announcer("rain_ahead", "Rain watch", rain_ahead.due, hat=True),
+    announcements.Announcer("forecast", "Forecast desk", desk.due, hat=True),
+    announcements.Announcer("watering_tip", "Watering tip", water_tip.due, hat=True),
+    announcements.Announcer("trends", "Weather trends", trend_watch.due, hat=True),
     announcements.Announcer("sky", "Sky watch", sky_watch.due),
     announcements.Announcer("self_care", "Self-care", care.due),
     announcements.Announcer("homecoming", "Homecoming", welcome.due),
@@ -1053,7 +1077,10 @@ def answer(prompt: str, cloud_ok: bool = False, local_guess: Optional[str] = Non
         if tier == "local_llm" and reply and not_sure() and asks_question(prompt):
             reply = unsure_words(reply)     # a shaky guess is said as one, never as a fact
         chat.add(prompt, reply)
-        say(reply or "Hmm, I drew a blank on that one.", mood)
+        if tier == "skill" and mood == "speaking" and reply and local_skills.weather_asked(prompt):
+            weather_say(reply)          # a weather answer: forecaster hat on
+        else:
+            say(reply or "Hmm, I drew a blank on that one.", mood)
         if tier == "local_llm" and reply and mood == "speaking" and offer_double_check(prompt, reply):
             ask_confirm(pick(DOUBLE_CHECK_QUESTIONS),
                         lambda q=prompt, a=reply: double_check(q, a),
@@ -1396,6 +1423,26 @@ def season_party(steps) -> None:
         say(pick(piano.STOPPED))
 
 
+def forecast_command(prompt: str):
+    """'Put on your forecaster hat' (the weather now + anything big coming) or 'any big
+    weather coming?' (the forecast desk's outlook), hat on."""
+    if forecaster.asked_hat(prompt):
+        try:
+            reply = local_skills.weather_report("full")
+        except Exception as e:
+            print("Weather lookup failed:", repr(e), flush=True)
+            reply = "Hmm, I couldn't reach the weather service just now."
+        ahead = desk.answer()
+        if not ahead.startswith("I can't"):
+            reply += " " + ahead
+        reply = pick(forecaster.INTROS) + " " + reply
+    else:
+        reply = desk.answer()
+    log_turn("command:forecaster", prompt, reply)
+    weather_say(reply)
+    go_to_sleep()
+
+
 def season_command(prompt: str, kind: str, season: str):
     """'Celebrate summer', 'when is the first day of winter?', 'why the sunglasses?'..."""
     if kind == "celebrate":
@@ -1665,6 +1712,9 @@ def handle_command(text: str, ran_long: bool = False):
             say(reply)
         start_listening(LISTEN_SECONDS)  # they just said "Chatty" again
         return
+    if forecaster.asked_hat(prompt) or forecaster.asked(prompt):
+        forecast_command(prompt)     # before Thanksgiving's "your hat" (that's the Pilgrim one)
+        return
     season_ask = seasons.asked(prompt)
     if season_ask:
         season_command(prompt, *season_ask)
@@ -1799,28 +1849,35 @@ def handle_command(text: str, ran_long: bool = False):
     if morning_briefing.asked(prompt):
         reply = morning.answer()
         log_turn("command:briefing", prompt, reply)
-        say(reply)
+        weather_say(reply)
         go_to_sleep()
         return
     if re.search(r"\b(is|any) rain (coming|on the way|soon)\b|\bwill it (rain|storm) soon\b|"
                  r"\bwhen (will|is) it (going to |gonna )?rain\b|\bshould i close the (windows|panes)\b", prompt):
         reply = rain_ahead.answer()
         log_turn("command:rain_ahead", prompt, reply)
-        say(reply)
+        weather_say(reply)
         go_to_sleep()
         return
+    if pollen.asked(prompt):
+        reply = pollen_watch.answer(prompt)
+        log_turn("command:pollen", prompt, reply)
+        weather_say(reply)
+        go_to_sleep()
+        return
+
     if trends.ENABLED and trends.asked(prompt):
         reply = trend_watch.answer(prompt)
         if "storm" in prompt:
             reply += " " + rain_ahead.answer()
         log_turn("command:trends", prompt, reply)
-        say(reply)
+        weather_say(reply)
         go_to_sleep()
         return
     if watering_tip.ENABLED and watering_tip.asked(prompt):
         reply = water_tip.answer()
         log_turn("command:watering_tip", prompt, reply)
-        say(reply)
+        weather_say(reply)
         go_to_sleep()
         return
     who = homecoming.asked_who(prompt, welcome.people)
@@ -2059,7 +2116,10 @@ while True:
         log_turn("alert", reply=alert.spoken, notes=f"{alert.kind}: {alert.event}")
         earcons.alert()
         face.caption(alert.event)
-        say(alert.spoken)
+        if alert.kind == "info" and not alerts.civil(alert.event):
+            weather_say(alert.spoken)   # a watch or advisory: forecaster hat on (warnings stay plain)
+        else:
+            say(alert.spoken)
         face.caption("")
         if was == "resting":
             face.state("resting")   # back to bed; a tap still wakes her
@@ -2074,7 +2134,10 @@ while True:
     if news:
         print(f"{news.label}:", news.text, flush=True)
         log_turn(news.kind, reply=news.text)
-        say(*news.say_args)
+        if news.hat:
+            weather_say(*news.say_args)     # weather talk: forecaster hat on
+        else:
+            say(*news.say_args)
         if news.after == "tuck_in":
             tuck_in()
         elif news.after == "thanksgiving":

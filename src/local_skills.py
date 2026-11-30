@@ -263,6 +263,12 @@ def _math(text: str) -> Optional[str]:
 SKILLS = [_system, _math, _time, _date, _greenhouse, _weather, _news]
 
 
+def weather_asked(text: str) -> bool:
+    """True for the questions the weather skill answers (she wears her forecaster hat)."""
+    t = re.sub(r"[^a-z0-9\s]", "", (text or "").lower())
+    return (_has(t, *_WEATHER_WORDS) or _has(t, "news", "headlines")) and not _has(t, "greenhouse", "plants", "soil")
+
+
 def handle(text: str) -> Optional[str]:
     """Return a local spoken answer, or None to ask the AI instead."""
     # The Chatty Constitution first: questions about her laws, and a calm local "no"

@@ -165,6 +165,12 @@ def _sentences(text: str, limit: int) -> str:
     return out[:limit]
 
 
+def civil(event: str) -> bool:
+    """An AMBER alert or a civil emergency message (not weather)."""
+    e = (event or "").lower()
+    return e in AMBER_EVENTS or e in CIVIL_URGENT or e in CIVIL_INFO
+
+
 def classify(event: str, severity: str) -> Optional[str]:
     e = event.lower()
     if e in AMBER_EVENTS:

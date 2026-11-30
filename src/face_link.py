@@ -82,6 +82,12 @@ def night_red(value: str) -> None:
     _send(f"nightred:{value}")
 
 
+def forecast_hat(on: bool = True, seconds: float = 240) -> None:
+    """Her weather forecaster hat: on while she talks weather (at most `seconds`, so it
+    never sticks), off with a tip of the hat a moment later (see forecast_hat.py)."""
+    _send(f"forecast:{seconds:.0f}" if on else "forecast:off")
+
+
 def send(msg: str) -> None:
     """Any raw face message, e.g. 'sky:rain' or 'sky:strike:4.3' (see sky.py)."""
     _send(msg)
