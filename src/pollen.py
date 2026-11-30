@@ -188,8 +188,9 @@ class Pollen:
 
     def __init__(self, fetch: Callable[[], dict] = fetch, publish: Optional[Callable[[str, dict], object]] = None,
                  clock: Callable[[], float] = time.time, state_file: Optional[Path] = STATE_FILE,
-                 on: Optional[Callable[[], bool]] = None):
+                 on: Optional[Callable[[], bool]] = None, station=None):
         self.fetch, self.publish, self.clock = fetch, publish, clock
+        self.station = station          # pollen_count.Station: the measured count, when set up
         self.on = on or enabled
         self.state_file = state_file
         self.lock = threading.Lock()
@@ -270,9 +271,21 @@ class Pollen:
     # ----- "Hey Chatty, what's the pollen like?" -----
     def answer(self, prompt: str = "", now: Optional[float] = None) -> str:
         now = self.clock() if now is None else now
-        if not self.on():
-            return NO_KEY
         tomorrow = "tomorrow" in (prompt or "").lower()
+        measured = self.station.today(now) if self.station and not tomorrow else None
+        if measured:
+            import pollen_count
+            return pollen_count.describe(measured, now)     # the real count beats a forecast
+        if not self.on():
+            last = self.station.latest(now=now) if self.station and not tomorrow else None
+            if last:
+                import pollen_count
+                return pollen_count.describe(last, now) + " Today's count isn't posted yet."
+            if self.station and self.station.on():
+                if tomorrow:
+                    return "I only get the measured pollen count for today, so I can't say about tomorrow yet."
+                return "Today's pollen count isn't posted yet. I'll read it later this morning."
+            return NO_KEY
         day = self.day(now, 1 if tomorrow else 0)
         if day is None:
             self.refresh(now, force=True)

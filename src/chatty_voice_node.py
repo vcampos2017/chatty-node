@@ -27,6 +27,7 @@ import watering_tip  # "It rained, you can skip watering the outdoor plants toda
 import rain_watch  # "Hey, hey! Rain in about an hour. Close the windows!" (hourly NWS forecast)
 import forecaster  # her weather forecaster hat + heads-ups for storms, freezes, wind, heat ahead
 import pollen  # the pollen forecast (Google Pollen API, free allowance; off without a key)
+import pollen_count  # a local pollen station's measured count, read once a day (optional)
 import node_feed  # tides + the time on MQTT for the small Matrix node
 import whisper_stt  # sharper ears: local Whisper for the question after "Hey Chatty"
 import self_care  # she watches her own temperature, power, disk, Ollama and mic, and asks for help
@@ -502,7 +503,10 @@ desk = forecaster.Desk(alerts=lambda: alert_watch.active, tucked_in=lambda now: 
 desk.start()
 
 # the pollen forecast (only with CHATTY_POLLEN_KEY; a few lookups a day, inside the free allowance)
-pollen_watch = pollen.Pollen(publish=node_net.publish)
+# the measured count from a local pollen station (only with CHATTY_POLLEN_COUNT_URL; once a day)
+pollen_station = pollen_count.Station()
+pollen_station.start()
+pollen_watch = pollen.Pollen(publish=node_net.publish, station=pollen_station)
 pollen_watch.start()
 
 # the morning briefing (default 7:30, after night mode ends): weather, rain chances, the nodes

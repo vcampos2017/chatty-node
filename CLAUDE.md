@@ -347,6 +347,11 @@ sudo systemctl restart chatty-voice
   most CHATTY_POLLEN_MAX_DAY (4) a day, kept in pollen.json; Vincent should also set a daily quota in the Cloud console.
   Key in a header, never logged; location rounded to 2 decimals. "Pollen count?", "bad allergy day?", briefing line
   on high days (CHATTY_POLLEN_HIGH 4), retained MQTT `chatty/pollen`. Test: `python3 src/pollen.py`.
+  `pollen_count.py` (2026-11-30): the MEASURED count from a local NAB-certified pollen station's published table
+  (CSV; CHATTY_POLLEN_COUNT_URL + _NAME in secrets.env only, the address points to a city). Vincent's promise to the
+  station: read at most ONCE a day (first check at/after CHATTY_POLLEN_COUNT_TIME 10:00; a failed read counts), always
+  credit the station by name, never republish (not on MQTT), stop if they ask (empty the URL). Today's count beats the
+  Google forecast in answers; a High reading puts one face notice up. Test: `python3 src/pollen_count.py`.
 - `rain_hold.py`: no "the plants are thirsty" nag right after rain (gauge felt rain in the last
   CHATTY_RAIN_HOLD_HOURS, 6) or just before forecast rain (rain_watch's outlook, trusted for at most
   6 h of "coming"). The card/answer/briefing still say the soil is dry, plus "but it rained about 2
