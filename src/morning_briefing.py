@@ -38,7 +38,7 @@ import os
 import random
 import re
 import time
-from typing import Callable, List, Optional, Tuple
+from typing import Callable, List, Optional, Sequence, Tuple
 
 try:
     import morning_weather
@@ -312,8 +312,10 @@ class Briefing:
                  notice: Callable[[str], None] = _face_notice,
                  clock: Callable[[], float] = time.time,
                  state_file=morning_weather.STATE_FILE,
-                 water_tip: Optional[Callable[[], str]] = None):
+                 water_tip: Optional[Callable[[], str]] = None,
+                 more: Sequence[Callable[[], Tuple[str, str]]] = ()):
         self.mesh, self.raining = mesh, raining
+        self.more = list(more)        # (spoken, short) lines: the forecast desk, pollen
         self.water_tip = water_tip    # "...so you can skip watering the outdoor plants today"
         self.weather, self.hourly, self.today_short = weather, hourly, today_short
         self.notice, self.clock = notice, clock
@@ -372,6 +374,15 @@ class Briefing:
                     screen.append("Skip watering today")
             except Exception as e:
                 print("Morning briefing: watering tip failed:", repr(e), flush=True)
+        for line in self.more:
+            try:
+                said, short = line()
+                if said:
+                    parts.append(said)
+                    if short:
+                        screen.append(short)
+            except Exception as e:
+                print("Morning briefing: extra line failed:", repr(e), flush=True)
         parts.append(random.choice(CLOSERS))
         text = " ".join(p.strip() for p in parts if p and p.strip())
         if not screen:

@@ -15,6 +15,7 @@ try:
     import chess_match
     import doodles
     import dreams
+    import forecast_hat
     import quiet_hours
     import games
     import seasons
@@ -26,7 +27,7 @@ try:
     import pondering
     import trickster
 except ImportError:  # running from another folder
-    from . import chess_match, doodles, dreams, games, imagine, morse, nodes, piano, pondering, quiet_hours, seasons, thanksgiving, trickster  # type: ignore
+    from . import chess_match, doodles, dreams, forecast_hat, games, imagine, morse, nodes, piano, pondering, quiet_hours, seasons, thanksgiving, trickster  # type: ignore
 import os
 
 # colors per state (eye/mouth color)
@@ -319,6 +320,7 @@ class FaceModel:
         self.cone = None          # when the ice cream mix-up's cone showed up
         self.morse = None         # Morse being sent: dict(start, unit, letters, beeps, total) (morse.py)
         self.piano = None         # a song she's playing: dict(start, song, lo, hi) (piano.py)
+        self.forecast_until = 0.0  # her weather forecaster hat stays on until then (forecast_hat.py)
 
         self.blink = 0.0          # 0 = no blink, 1 = fully closed
         self.next_blink = time.time() + self.rng.uniform(2, 5)
@@ -411,6 +413,18 @@ class FaceModel:
         """Thanksgiving: her little buckled hat (not over cat ears, the tiara, the rainbow
         or the powdered wig, and never during a Red Alert)."""
         return (thanksgiving.is_thanksgiving(now) and self.state not in TINY_STATES + SNAPPED_STATES + IMAGINE_STATES
+                and not self.wig_on(now) and not self.red_on(now))
+
+    def set_forecast(self, value: str, now: float | None = None):
+        """'forecast:90' puts her weather hat on for 90 s; 'forecast:off' takes it off."""
+        until = forecast_hat.parse_face_message(value, now)
+        if until is not None:
+            self.forecast_until = until
+
+    def forecast_hat_on(self, now: float) -> bool:
+        """Her weather forecaster hat (not over cat ears, the tiara, the rainbow or the
+        powdered wig, and never during a Red Alert)."""
+        return (now < self.forecast_until and self.state not in TINY_STATES + SNAPPED_STATES + IMAGINE_STATES
                 and not self.wig_on(now) and not self.red_on(now))
 
     def set_season(self, value: str, now: float | None = None):
@@ -858,7 +872,7 @@ class FaceModel:
         return {"state": self.state, "notices": [t for _, t in self.notices],
                 "red_alert": bool(self.red_on()), "night_red": bool(self.night_red),
                 "activity": self.activity(), "caption": self.caption,
-                "timer": self.timer, "ts": time.time(),
+                "timer": self.timer, "ts": time.time(), "forecast_hat": time.time() < self.forecast_until,
                 "mystery": self.mystery.panel_info() if self.mystery else None}
 
     def set_caption(self, text: str, now: float | None = None):
@@ -897,6 +911,8 @@ class FaceModel:
             return True   # the keys lighting up as she plays
         if self.breeze or self.cone:
             return True   # Chatty Bucks fluttering across the screen, the ice cream cone
+        if now < self.forecast_until:
+            return True   # the anemometer cups on her weather hat are spinning
         return (self.state in ("speaking", "listening", "thinking", "mischief", "mischief_talk", "puzzled",
                                 "love", "love_talk", "actually", "actually_talk",
                                 "snapped_talk", "tiny", "tiny_talk") + IMAGINE_STATES
@@ -1394,6 +1410,8 @@ class FaceModel:
             self.season_drift.draw(c, w, h, BACKGROUND, dim)
         if self.wig_on(now):
             self._powdered_wig(c, now, bob)   # a classical piece: the wig goes on
+        elif self.forecast_hat_on(now):
+            forecast_hat.draw(c, w, h, now, bob)   # talking weather: her forecaster hat
         elif thanks_day and self.hat_on(now):
             thanksgiving.draw_hat(c, w, h, now, bob)
 

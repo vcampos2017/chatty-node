@@ -28,6 +28,7 @@ class Announcer:
     label: str                 # the console line's name for it ("Rain watch")
     due: Callable              # due(mode) -> text, (text, mood, ...) or nothing
     after: str = "sleep"       # what she does afterwards: "sleep" or "tuck_in" (bedtime)
+    hat: bool = False          # weather talk: she wears her forecaster hat (forecast_hat.py)
 
 
 @dataclass
@@ -50,6 +51,10 @@ class News:
     @property
     def after(self) -> str:
         return self.announcer.after
+
+    @property
+    def hat(self) -> bool:
+        return self.announcer.hat
 
 
 class Lineup:

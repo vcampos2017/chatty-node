@@ -328,6 +328,30 @@ sudo systemctl restart chatty-voice
   raining_now, ts`) for the greenhouse and other nodes (`Mesh.publish`, news only).
   "Is rain coming?" answers from it. CHATTY_RAIN_WARN / _HOURS / _CHANCE / _GAP /
   _SPEAK / _PHONE. Test on the Pi: `python3 src/rain_watch.py`.
+- `forecaster.py` (2026-11-30, Vincent asked for her "weather forecaster hat" + NWS notices): the forecast desk. Every
+  30 min the NWS 12-hour forecast; periods that haven't started yet, within CHATTY_FORECAST_HOURS (36): storms (40%+),
+  severe storms, rain (70%+, "heavy rain"), snow / ice (30%+), wind (25 mph or gusts 40), a freeze (night low 32 F-),
+  heat (high 100 F+). Said once, 9-21 h (CHATTY_FORECAST_FROM / _UNTIL) while free, hat on, plus a face notice; night /
+  early morning: a notice only for what's within 12 h. No doubles: wet things within rain_watch's hours are rain_watch's;
+  an NWS alert in effect for the same thing (`alerts.Watcher.active`) wins; the morning briefing takes tonight's news
+  (`briefing_line`, rain left to its own line); after the wind-down what's before tomorrow 6 PM counts as told.
+  forecaster.json, retained MQTT `chatty/forecast/outlook`. "Any big weather coming?", "put on your forecaster hat".
+  CHATTY_FORECASTER=0 off / _SPEAK / _PHONE / _HAT / thresholds. Test: `python3 src/forecaster.py`.
+  The hat (`forecast_hat.py`, face message `forecast:<seconds>` / `forecast:off`, `face_link.forecast_hat`): a navy cap
+  with a sun-and-cloud badge and a spinning cup anemometer, her own design. Worn for anything weather (`weather_say` in
+  the voice node): weather answers, briefing, bedtime, rain / forecast / trend / watering heads-ups, watches and
+  advisories (not warnings, not AMBER, never Red Alert), pollen. Preview: `python3 scripts/preview_forecaster.py`.
+- `pollen.py` (2026-11-30): the NWS has no pollen and real counts (allergy-station samplers) have no free feed, so
+  it's Google's Pollen API forecast (Universal Pollen Index 0-5 for tree / grass / weed + plants), off unless
+  CHATTY_POLLEN_KEY is set. Free: 5,000 requests a month per Pro product; she asks every CHATTY_POLLEN_EVERY (8) h, at
+  most CHATTY_POLLEN_MAX_DAY (4) a day, kept in pollen.json; Vincent should also set a daily quota in the Cloud console.
+  Key in a header, never logged; location rounded to 2 decimals. "Pollen count?", "bad allergy day?", briefing line
+  on high days (CHATTY_POLLEN_HIGH 4), retained MQTT `chatty/pollen`. Test: `python3 src/pollen.py`.
+  `pollen_count.py` (2026-11-30): the MEASURED count from a local NAB-certified pollen station's published table
+  (CSV; CHATTY_POLLEN_COUNT_URL + _NAME in secrets.env only, the address points to a city). Vincent's promise to the
+  station: read at most ONCE a day (first check at/after CHATTY_POLLEN_COUNT_TIME 10:00; a failed read counts), always
+  credit the station by name, never republish (not on MQTT), stop if they ask (empty the URL). Today's count beats the
+  Google forecast in answers; a High reading puts one face notice up. Test: `python3 src/pollen_count.py`.
 - `rain_hold.py`: no "the plants are thirsty" nag right after rain (gauge felt rain in the last
   CHATTY_RAIN_HOLD_HOURS, 6) or just before forecast rain (rain_watch's outlook, trusted for at most
   6 h of "coming"). The card/answer/briefing still say the soil is dry, plus "but it rained about 2
@@ -615,7 +639,7 @@ CHATTY_TOKEN (relay), CHATTY_REMOTE_OLLAMA_URL / _MODEL / _TIMEOUT (bigger brain
 CHATTY_VOICE_WAKE (0 = tap-only quiet mode), CHATTY_VOICE_ID, CHATTY_LOG_MODE
 (full/private/off), CHATTY_GREENHOUSE_URL, CHATTY_RAIN_URL, CHATTY_NODES,
 CHATTY_LAT / CHATTY_LON, CHATTY_MQTT_HOST, CHATTY_MESH_PHONE_MINUTES, CHATTY_ALERTS / _AMBER / _NIGHT, CHATTY_RED_ALERT / _REPEAT / _RINGS / _VOLUME, CHATTY_CURIOSITY,
-CHATTY_WHISPER / _MODEL / _BEAM / _FAST, CHATTY_MORNING_WEATHER (0 = off) / CHATTY_MORNING_TIME (7:30) / CHATTY_MORNING_BRIEFING / _NODES, CHATTY_BEDTIME / _NODES / _REST / _WINDOW, CHATTY_THANKSGIVING / _TIME / _WINDOW / _NODES, CHATTY_SEASONS / _TIME / _WINDOW / _SMALL, CHATTY_PONDER_EVERY, CHATTY_GAMES, CHATTY_DOODLES, CHATTY_FRACTALS / _SECONDS / _BUDGET_MS, CHATTY_SKY / _SPEAK, CHATTY_RAIN_WARN / _HOURS / _CHANCE, CHATTY_RAIN_HOLD / _HOURS, CHATTY_TRENDS / CHATTY_TREND_PRESSURE / _FROST_AT / _TEMP_DROP / _GAP / _PHONE, CHATTY_WATER_TIP / _SPEAK / CHATTY_SKIP_WATER_IN, CHATTY_CARE / _PHONE, CHATTY_DOOR / _SPEAK / _CLOUD, CHATTY_PRIVACY, CHATTY_CLOUD_ASK, CHATTY_FACT_CHECK, CHATTY_DIM / _AFTER / _IDLE / _NIGHT, CHATTY_NIGHT_RED / _BRIGHT / _COLOR, CHATTY_TIMERS, CHATTY_CHESS / _SHARE / _PACE, CHATTY_TRICKSTER / _SHARE / _VOTE, CHATTY_IMAGINE / _SHARE / _SPEAK, CHATTY_MORSE / _WPM / _TONE / _VOLUME / _LISTEN, CHATTY_PIANO / _VOLUME / _MAX_SECONDS, CHATTY_SONGS_DIR, CHATTY_WIFI / _ROAM / _AVOID / _HOME / _HOME_MIN, CHATTY_CONTEXT / _TURNS / _MINUTES, CHATTY_ELIZA / _SHARE, CHATTY_HOME_PHONES / _AWAY_MINUTES / _SPEAK, CHATTY_TIDE_STATION / _UNITS / _EVERY, CHATTY_NODE_CLOCK, CHATTY_DREAMS, CHATTY_SOUNDS, IFTTT_KEY.
+CHATTY_WHISPER / _MODEL / _BEAM / _FAST, CHATTY_MORNING_WEATHER (0 = off) / CHATTY_MORNING_TIME (7:30) / CHATTY_MORNING_BRIEFING / _NODES, CHATTY_BEDTIME / _NODES / _REST / _WINDOW, CHATTY_THANKSGIVING / _TIME / _WINDOW / _NODES, CHATTY_SEASONS / _TIME / _WINDOW / _SMALL, CHATTY_PONDER_EVERY, CHATTY_GAMES, CHATTY_DOODLES, CHATTY_FRACTALS / _SECONDS / _BUDGET_MS, CHATTY_SKY / _SPEAK, CHATTY_RAIN_WARN / _HOURS / _CHANCE, CHATTY_FORECASTER / CHATTY_FORECAST_HOURS / _SPEAK / _HAT, CHATTY_POLLEN_KEY / _EVERY / _HIGH, CHATTY_RAIN_HOLD / _HOURS, CHATTY_TRENDS / CHATTY_TREND_PRESSURE / _FROST_AT / _TEMP_DROP / _GAP / _PHONE, CHATTY_WATER_TIP / _SPEAK / CHATTY_SKIP_WATER_IN, CHATTY_CARE / _PHONE, CHATTY_DOOR / _SPEAK / _CLOUD, CHATTY_PRIVACY, CHATTY_CLOUD_ASK, CHATTY_FACT_CHECK, CHATTY_DIM / _AFTER / _IDLE / _NIGHT, CHATTY_NIGHT_RED / _BRIGHT / _COLOR, CHATTY_TIMERS, CHATTY_CHESS / _SHARE / _PACE, CHATTY_TRICKSTER / _SHARE / _VOTE, CHATTY_IMAGINE / _SHARE / _SPEAK, CHATTY_MORSE / _WPM / _TONE / _VOLUME / _LISTEN, CHATTY_PIANO / _VOLUME / _MAX_SECONDS, CHATTY_SONGS_DIR, CHATTY_WIFI / _ROAM / _AVOID / _HOME / _HOME_MIN, CHATTY_CONTEXT / _TURNS / _MINUTES, CHATTY_ELIZA / _SHARE, CHATTY_HOME_PHONES / _AWAY_MINUTES / _SPEAK, CHATTY_TIDE_STATION / _UNITS / _EVERY, CHATTY_NODE_CLOCK, CHATTY_DREAMS, CHATTY_SOUNDS, IFTTT_KEY.
 Each module's docstring lists its own settings.
 
 ## Testing without the Pi

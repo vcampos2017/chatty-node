@@ -82,6 +82,38 @@ def test_zero_turns_notice_expiry_off():
         face_model.NOTICE_MAX_AGE = old
 
 
+def test_forecaster_hat_on_and_off():
+    face = _face()
+    face.set_forecast("90", now=T)
+    assert face.forecast_hat_on(T + 60) and not face.forecast_hat_on(T + 91)
+    face.set_forecast("off", now=T + 10)
+    assert face.forecast_hat_on(T + 11) and not face.forecast_hat_on(T + 14)
+    face.set_forecast("99999", now=T)
+    assert not face.forecast_hat_on(T + 601)          # never stuck on
+    face.set_forecast("junk", now=T + 700)
+    assert not face.forecast_hat_on(T + 701)
+    face.set_forecast("on", now=T)
+    face.set_state("tiny", now=T)
+    assert not face.forecast_hat_on(T + 1)             # not over the cat ears
+
+
+def test_forecaster_hat_draws():
+    import forecast_hat
+
+    class Canvas:
+        def __init__(self):
+            self.calls = 0
+
+        def __getattr__(self, name):
+            def draw(*a, **k):
+                self.calls += 1
+            return draw
+
+    c = Canvas()
+    forecast_hat.draw(c, 800, 480, T, 0.0)
+    assert c.calls > 10
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and isinstance(fn, types.FunctionType):

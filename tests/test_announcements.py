@@ -55,7 +55,7 @@ def test_voice_node_order_is_unchanged():
     for node in tree.body:
         if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "extras":
             kinds = [c.args[0].value for c in node.value.args[0].elts]
-            assert kinds == ["morning_briefing", "bedtime", "thanksgiving", "season", "rain_ahead", "watering_tip", "trends", "sky", "self_care",
+            assert kinds == ["morning_briefing", "bedtime", "thanksgiving", "season", "rain_ahead", "forecast", "watering_tip", "trends", "sky", "self_care",
                              "homecoming"], kinds
             break
     else:
@@ -63,6 +63,15 @@ def test_voice_node_order_is_unchanged():
     src = open(SRC).read()
     for gone in ("forecast = morning.due", "goodnight = winddown.due", "hello = welcome.due"):
         assert gone not in src, gone
+
+
+def test_hat_flag_rides_along():
+    import announcements as an
+    line = an.Lineup([an.Announcer("forecast", "Forecast desk", lambda mode: "Storms tomorrow.", hat=True)])
+    news = line.next_due("sleep")
+    assert news.hat and news.text == "Storms tomorrow."
+    plain = an.Lineup([an.Announcer("homecoming", "Homecoming", lambda mode: "Welcome home!")])
+    assert not plain.next_due("sleep").hat
 
 
 if __name__ == "__main__":
