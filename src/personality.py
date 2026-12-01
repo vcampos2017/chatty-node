@@ -237,9 +237,22 @@ REMOTE_THINKING_LINES = [
     "One moment, I'm thinking that over with my bigger brain.",
     "Hmm, let me put my bigger brain on that.",
 ]
+# The offer names the brain that really answered (2026-11-30: a bigger-brain answer was
+# followed by "That's from my local brain", which wasn't true).
 DOUBLE_CHECK_QUESTIONS = [
     "Want me to double-check that with the cloud? It costs a little. Say yes, or tap me.",
     "That's from my local brain. Should I double-check it with the cloud? It costs a little. "
     "Say yes, or tap me.",
 ]
+REMOTE_DOUBLE_CHECK_QUESTIONS = [
+    "Want me to double-check that with the cloud? It costs a little. Say yes, or tap me.",
+    "That's from my bigger brain. Should I double-check it with the cloud? It costs a little. "
+    "Say yes, or tap me.",
+]
+
+
+def double_check_questions(model) -> list:
+    """The offer lines for whichever brain answered: "remote:..." = the bigger brain."""
+    remote = bool(model) and str(model).startswith("remote:")
+    return REMOTE_DOUBLE_CHECK_QUESTIONS if remote else DOUBLE_CHECK_QUESTIONS
 DOUBLE_CHECK_DECLINE = "Okay, we'll go with mine."

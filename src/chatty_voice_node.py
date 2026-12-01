@@ -62,7 +62,7 @@ from personality import (  # her lines, trigger phrases and moods (src/personali
     FEDUP_PATTERN, CHORE_LINES, INSULT_LINES, TINY_PATTERN, TINY_LINES, SKEPTIC_PATTERN,
     NEW_EARS_LINES, OLD_EARS_LINES, GOODNIGHTS, POWER_OFF_GOODBYES, good_morning, spooky_day,
     valentines_day, is_love_request, CORRECTION_PATTERN, well_actually, is_fed_up,
-    is_skeptical, is_joke_request, LOCAL_THINKING_LINES, REMOTE_THINKING_LINES, DOUBLE_CHECK_QUESTIONS, DOUBLE_CHECK_DECLINE
+    is_skeptical, is_joke_request, LOCAL_THINKING_LINES, REMOTE_THINKING_LINES, double_check_questions, DOUBLE_CHECK_DECLINE
 )
 import announcements  # the things she says on her own, in one line-up
 import door_answer  # how she works out her answer to a door letter
@@ -1086,7 +1086,7 @@ def answer(prompt: str, cloud_ok: bool = False, local_guess: Optional[str] = Non
         else:
             say(reply or "Hmm, I drew a blank on that one.", mood)
         if tier == "local_llm" and reply and mood == "speaking" and offer_double_check(prompt, reply):
-            ask_confirm(pick(DOUBLE_CHECK_QUESTIONS),
+            ask_confirm(pick(double_check_questions(local_llm.last_model)),
                         lambda q=prompt, a=reply: double_check(q, a),
                         decline=DOUBLE_CHECK_DECLINE,
                         seconds=CLOUD_ASK_PANEL_SECONDS if wake_source == "panel" else 8)

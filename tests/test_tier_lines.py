@@ -15,8 +15,24 @@ SRC = os.path.join(os.path.dirname(__file__), "..", "src", "chatty_voice_node.py
 
 def test_lines_exist_and_mention_the_cost():
     assert personality.LOCAL_THINKING_LINES and personality.DOUBLE_CHECK_QUESTIONS
-    for q in personality.DOUBLE_CHECK_QUESTIONS:
+    for q in personality.DOUBLE_CHECK_QUESTIONS + personality.REMOTE_DOUBLE_CHECK_QUESTIONS:
         assert "cloud" in q and "costs a little" in q and q.endswith("tap me.")
+
+
+def test_offer_names_the_brain_that_answered():
+    # seen 2026-11-30: the bigger brain answered, then she said "That's from my local brain"
+    remote = personality.double_check_questions("remote:qwen2.5:3b")
+    assert remote == personality.REMOTE_DOUBLE_CHECK_QUESTIONS
+    assert not any("local brain" in q for q in remote)
+    assert any("bigger brain" in q for q in remote)
+    for model in ("qwen2.5:1.5b", "qwen2.5:0.5b", None, ""):
+        local = personality.double_check_questions(model)
+        assert local == personality.DOUBLE_CHECK_QUESTIONS
+        assert not any("bigger brain" in q for q in local)
+    # same number of lines and the same shape, only the brain's name differs
+    assert len(remote) == len(personality.DOUBLE_CHECK_QUESTIONS)
+    for a, b in zip(personality.DOUBLE_CHECK_QUESTIONS, remote):
+        assert a.replace("local brain", "bigger brain") == b
 
 
 def test_second_opinion_is_one_call():
@@ -60,6 +76,7 @@ def test_voice_node_wiring():
     # the double-check offer comes after her answer, only for Pi-model facts
     assert src.index('say(reply or "Hmm, I drew a blank') < src.index("offer_double_check(prompt, reply)")
     assert 'tier == "local_llm" and reply and mood == "speaking"' in src
+    assert "pick(double_check_questions(local_llm.last_model))" in src
     assert "fact_check.is_factual(prompt)" in src and "privacy.needs_asking(f\"{prompt} {reply}\")" in src
     assert "CHATTY_TIER_LINES" in src and "CHATTY_DOUBLE_CHECK" in src
 
