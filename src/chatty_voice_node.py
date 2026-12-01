@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.dirname(__file__))  # allow importing src siblings
 from dotenv import load_dotenv
 load_dotenv("/etc/chatty/secrets.env")
 
-from tts_piper import speak as speak_piper  # Piper TTS
+from tts_piper import speak as speak_piper, SpeakerMissing  # Piper TTS
 import local_skills  # time, date, weather, greenhouse answered on the Pi
 import local_llm  # small Ollama model on the Pi for simple chat
 import memory  # remember / recall / forget, stored on the Pi
@@ -398,7 +398,13 @@ def say(text: str, mood: str = "speaking"):
         if panel.hush:
             return          # asked quietly from the panel: the answer is shown there only
         face.state(mood)
-        speak(text)
+        try:
+            speak(text)
+        except SpeakerMissing as e:
+            # the USB speakerphone dropped off for a while: the words still reach the panel and
+            # the log, and the turn goes on (before, this became "Oops, something hiccuped")
+            print(f"(couldn't say it out loud: {e})", flush=True)
+            face.level(0.0)
     flush_audio()
 
 

@@ -571,6 +571,9 @@ sudo systemctl restart chatty-voice
   minute, not retained (CHATTY_NODE_CLOCK=0 off). Test: `python3 src/node_feed.py`.
 - Other modules: `memory.py`, `voices.py` (voice ID), `conversation_log.py`,
   `earcons.py` (chimes), `tts_piper.py`, `face_link.py`.
+  `tts_piper.play` waits CHATTY_SPEAKER_WAIT (4 s) when the USB speakerphone drops off for a moment
+  ("No such device"); still gone = `SpeakerMissing`, and `say()` carries on (words on the panel/log only)
+  instead of the "Oops, something hiccuped" error (2026-12-01, seen at 22:02 with the mic dropping out too).
 - `words.py`: her name and its soundalikes (WAKE_VARIANTS), filler words, yes/no/thanks and
   `normalize` / `fix_name` / `strip_wake` / `clean_for_speech`, moved out of the voice node
   (2026-11-13) so tests import them instead of lifting code out of a file that opens the mic.
