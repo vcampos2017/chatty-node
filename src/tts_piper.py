@@ -15,6 +15,14 @@ PIPER_CONFIG = Path(
     os.getenv("CHATTY_PIPER_CONFIG", "/home/pi/chatty/voices/piper/voice.onnx.json")
 )
 ALSA_DEVICE = os.getenv("CHATTY_ALSA_OUT", "plughw:CARD=PowerConf,DEV=0")
+# The USB speakerphone can drop off the bus for a moment (seen 2026-11-30: "Cannot get card
+# index for PowerConf ... No such device"). Wait this long for it to come back before giving up.
+SPEAKER_WAIT = float(os.getenv("CHATTY_SPEAKER_WAIT", "4"))
+_GONE = ("No such device", "Cannot get card index")
+
+
+class SpeakerMissing(RuntimeError):
+    """The speaker wasn't there, even after waiting a few seconds. Not a bug in her answer."""
 
 
 def speak(text: str, on_level: Optional[Callable[[float], None]] = None) -> None:
@@ -93,6 +101,24 @@ def loudness_envelope(wav_path: str) -> List[float]:
 
 
 def play(wav_path: str, envelope: List[float], on_level: Optional[Callable[[float], None]]) -> None:
+    """Play the wav. If the speaker is momentarily gone (USB blip), try again for up to
+    SPEAKER_WAIT seconds; then SpeakerMissing. Any other aplay error is a RuntimeError."""
+    deadline = time.time() + SPEAKER_WAIT
+    while True:
+        err = _play_once(wav_path, envelope, on_level)
+        if err is None:
+            return
+        if not any(g in err for g in _GONE):
+            raise RuntimeError("aplay failed: " + (err or "(no stderr)"))
+        if time.time() >= deadline:
+            raise SpeakerMissing("speaker missing: " + err)
+        print("(speaker missing; trying again in a moment)", flush=True)
+        time.sleep(1.0)
+
+
+def _play_once(wav_path: str, envelope: List[float],
+               on_level: Optional[Callable[[float], None]]) -> Optional[str]:
+    """One aplay run: None when it played, else aplay's error text."""
     p = subprocess.Popen(["aplay", "-q", "-D", ALSA_DEVICE, wav_path],
                          stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     if on_level and envelope:
@@ -104,6 +130,5 @@ def play(wav_path: str, envelope: List[float], on_level: Optional[Callable[[floa
         on_level(0.0)
     _, err = p.communicate()
     if p.returncode != 0:
-        raise RuntimeError(
-            "aplay failed: " + ((err or b"").decode("utf-8", errors="ignore")[:500] or "(no stderr)")
-        )
+        return (err or b"").decode("utf-8", errors="ignore")[:500]
+    return None
