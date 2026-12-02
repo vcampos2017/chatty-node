@@ -43,6 +43,7 @@ import imagine  # "Hey Chatty, imagine a dragon": a rainbow sweep and a made-up 
 import fractals  # "draw a fractal": a Mandelbrot dive, a fern, a snowflake... on her face
 import morse  # "say hello in Morse": beeps + a telegraph tape on her face; reads dots and dashes and beeps
 import night_red  # "turn on the red light": the dim red night-vision glow on her face
+import patter  # her own words for the Number Board, checked before she says them
 import records  # her record book and the Number Board ("run the numbers")
 import trends  # "the air pressure is dropping", "the greenhouse is cooling fast" (node readings)
 import piano  # "play the piano": song files, a piano sound made on the Pi, a keyboard on her face
@@ -427,6 +428,12 @@ def run_the_numbers(prompt: str):
         log_turn("command:numbers", prompt, show["empty"])
         say(show["empty"])
         return
+    try:
+        face.state("thinking")
+        words = unless_red(board_writer.words_for, show)    # ready, or the bigger brain for a moment
+    except RedCutIn:
+        return
+    show = patter.apply(show, words, records.SPELL)
     log_turn("command:numbers", prompt, record_book_words(show))
     slides = show["slides"]
     try:
@@ -513,6 +520,10 @@ water_tip = watering_tip.WaterTip(raining=lambda: sky_watch.raining,
 trend_watch = trends.Trends(tucked_in=lambda now: winddown_done(now))
 # her record book: one small line a day from the node readings, for "run the numbers"
 record_book = records.RecordBook()
+# her own words for it, written ahead by her brain while she's quiet (patter.py checks every number)
+board_writer = patter.Writer(record_book,
+                             idle=lambda: mode == "sleep" and time.time() - last_turn_at > 600)
+board_writer.start()
 
 
 def on_node_data(name, body, now=None):
@@ -769,7 +780,12 @@ name_heard = None                         # word heard for her name in the curre
 speaker = None                            # recognized voice for this conversation, if any
 
 
+last_turn_at = 0.0     # when she last answered anything (the patter writer waits for a quiet spell)
+
+
 def log_turn(kind, heard="", reply="", seconds=None, cloud=None, notes=None):
+    global last_turn_at
+    last_turn_at = time.time()
     convo.turn(kind, heard, reply, session=session_id, wake=wake_source,
                wake_conf=wake_conf, seconds=seconds, cloud=cloud, notes=notes,
                speaker=speaker, name_heard=name_heard)
