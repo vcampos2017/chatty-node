@@ -341,6 +341,17 @@ sudo systemctl restart chatty-voice
   with a sun-and-cloud badge and a spinning cup anemometer, her own design. Worn for anything weather (`weather_say` in
   the voice node): weather answers, briefing, bedtime, rain / forecast / trend / watering heads-ups, watches and
   advisories (not warnings, not AMBER, never Red Alert), pollen. Preview: `python3 scripts/preview_forecaster.py`.
+- `records.py` + `number_board.py` (2026-12-02, Vincent asked for more of a TV data analyst's flair; her own
+  segment, inspired by that style, no one's name or catchphrases): the record book keeps one small line a day from
+  node readings she already gets (greenhouse temp high/low, pressure high/low, CO2 average, rain gauge rises, new
+  lightning strikes, which nodes checked in; ~/.local/share/chatty/records.json, 400 days). "Run the numbers" /
+  "any records today?" / "record book": up to 3 slides, most interesting first ("warmest in 12 days", dry streak,
+  lowest pressure in N days, CO2 vs last week, this week vs last, attendance), each shown on her Number Board over her
+  head (`numbers:slide|i|n|arrow|big|unit|label|line`, `numbers:verdict|WORD`, `numbers:off`; gone after 40 s by
+  itself, never over Red Alert) while her finger points up at it, then a bottom line, sometimes spelled out
+  (CHATTY_RECORDS_SPELL 0.5). Honest: a record only when the book covers it (3+ earlier days), a missing day ends a
+  streak, "small print" while the book is under 7 days old, an ordinary day is called ordinary. CHATTY_RECORDS=0 off.
+  Test: `python3 src/records.py`; preview: `python3 scripts/preview_numbers.py [dir]`.
 - `pollen.py` (2026-11-30): the NWS has no pollen and real counts (allergy-station samplers) have no free feed, so
   it's Google's Pollen API forecast (Universal Pollen Index 0-5 for tree / grass / weed + plants), off unless
   CHATTY_POLLEN_KEY is set. Free: 5,000 requests a month per Pro product; she asks every CHATTY_POLLEN_EVERY (8) h, at
@@ -643,7 +654,7 @@ CHATTY_TOKEN (relay), CHATTY_REMOTE_OLLAMA_URL / _MODEL / _TIMEOUT (bigger brain
 CHATTY_VOICE_WAKE (0 = tap-only quiet mode), CHATTY_VOICE_ID, CHATTY_LOG_MODE
 (full/private/off), CHATTY_GREENHOUSE_URL, CHATTY_RAIN_URL, CHATTY_NODES,
 CHATTY_LAT / CHATTY_LON, CHATTY_MQTT_HOST, CHATTY_MESH_PHONE_MINUTES, CHATTY_ALERTS / _AMBER / _NIGHT, CHATTY_RED_ALERT / _REPEAT / _RINGS / _VOLUME, CHATTY_CURIOSITY,
-CHATTY_WHISPER / _MODEL / _BEAM / _FAST, CHATTY_MORNING_WEATHER (0 = off) / CHATTY_MORNING_TIME (7:30) / CHATTY_MORNING_BRIEFING / _NODES, CHATTY_BEDTIME / _NODES / _REST / _WINDOW, CHATTY_THANKSGIVING / _TIME / _WINDOW / _NODES, CHATTY_SEASONS / _TIME / _WINDOW / _SMALL, CHATTY_PONDER_EVERY, CHATTY_GAMES, CHATTY_DOODLES, CHATTY_FRACTALS / _SECONDS / _BUDGET_MS, CHATTY_SKY / _SPEAK, CHATTY_RAIN_WARN / _HOURS / _CHANCE, CHATTY_FORECASTER / CHATTY_FORECAST_HOURS / _SPEAK / _HAT, CHATTY_POLLEN_KEY / _EVERY / _HIGH, CHATTY_RAIN_HOLD / _HOURS, CHATTY_TRENDS / CHATTY_TREND_PRESSURE / _FROST_AT / _TEMP_DROP / _GAP / _PHONE, CHATTY_WATER_TIP / _SPEAK / CHATTY_SKIP_WATER_IN, CHATTY_CARE / _PHONE, CHATTY_DOOR / _SPEAK / _CLOUD, CHATTY_PRIVACY, CHATTY_CLOUD_ASK, CHATTY_FACT_CHECK, CHATTY_DIM / _AFTER / _IDLE / _NIGHT, CHATTY_NIGHT_RED / _BRIGHT / _COLOR, CHATTY_TIMERS, CHATTY_CHESS / _SHARE / _PACE, CHATTY_TRICKSTER / _SHARE / _VOTE, CHATTY_IMAGINE / _SHARE / _SPEAK, CHATTY_MORSE / _WPM / _TONE / _VOLUME / _LISTEN, CHATTY_PIANO / _VOLUME / _MAX_SECONDS, CHATTY_SONGS_DIR, CHATTY_WIFI / _ROAM / _AVOID / _HOME / _HOME_MIN, CHATTY_CONTEXT / _TURNS / _MINUTES, CHATTY_ELIZA / _SHARE, CHATTY_HOME_PHONES / _AWAY_MINUTES / _SPEAK, CHATTY_TIDE_STATION / _UNITS / _EVERY, CHATTY_NODE_CLOCK, CHATTY_DREAMS, CHATTY_SOUNDS, IFTTT_KEY.
+CHATTY_WHISPER / _MODEL / _BEAM / _FAST, CHATTY_MORNING_WEATHER (0 = off) / CHATTY_MORNING_TIME (7:30) / CHATTY_MORNING_BRIEFING / _NODES, CHATTY_BEDTIME / _NODES / _REST / _WINDOW, CHATTY_THANKSGIVING / _TIME / _WINDOW / _NODES, CHATTY_SEASONS / _TIME / _WINDOW / _SMALL, CHATTY_PONDER_EVERY, CHATTY_GAMES, CHATTY_DOODLES, CHATTY_FRACTALS / _SECONDS / _BUDGET_MS, CHATTY_SKY / _SPEAK, CHATTY_RAIN_WARN / _HOURS / _CHANCE, CHATTY_FORECASTER / CHATTY_FORECAST_HOURS / _SPEAK / _HAT, CHATTY_POLLEN_KEY / _EVERY / _HIGH, CHATTY_RAIN_HOLD / _HOURS, CHATTY_RECORDS / _SPELL, CHATTY_TRENDS / CHATTY_TREND_PRESSURE / _FROST_AT / _TEMP_DROP / _GAP / _PHONE, CHATTY_WATER_TIP / _SPEAK / CHATTY_SKIP_WATER_IN, CHATTY_CARE / _PHONE, CHATTY_DOOR / _SPEAK / _CLOUD, CHATTY_PRIVACY, CHATTY_CLOUD_ASK, CHATTY_FACT_CHECK, CHATTY_DIM / _AFTER / _IDLE / _NIGHT, CHATTY_NIGHT_RED / _BRIGHT / _COLOR, CHATTY_TIMERS, CHATTY_CHESS / _SHARE / _PACE, CHATTY_TRICKSTER / _SHARE / _VOTE, CHATTY_IMAGINE / _SHARE / _SPEAK, CHATTY_MORSE / _WPM / _TONE / _VOLUME / _LISTEN, CHATTY_PIANO / _VOLUME / _MAX_SECONDS, CHATTY_SONGS_DIR, CHATTY_WIFI / _ROAM / _AVOID / _HOME / _HOME_MIN, CHATTY_CONTEXT / _TURNS / _MINUTES, CHATTY_ELIZA / _SHARE, CHATTY_HOME_PHONES / _AWAY_MINUTES / _SPEAK, CHATTY_TIDE_STATION / _UNITS / _EVERY, CHATTY_NODE_CLOCK, CHATTY_DREAMS, CHATTY_SOUNDS, IFTTT_KEY.
 Each module's docstring lists its own settings.
 
 ## Testing without the Pi

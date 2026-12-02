@@ -43,6 +43,7 @@ import imagine  # "Hey Chatty, imagine a dragon": a rainbow sweep and a made-up 
 import fractals  # "draw a fractal": a Mandelbrot dive, a fern, a snowflake... on her face
 import morse  # "say hello in Morse": beeps + a telegraph tape on her face; reads dots and dashes and beeps
 import night_red  # "turn on the red light": the dim red night-vision glow on her face
+import records  # her record book and the Number Board ("run the numbers")
 import trends  # "the air pressure is dropping", "the greenhouse is cooling fast" (node readings)
 import piano  # "play the piano": song files, a piano sound made on the Pi, a keyboard on her face
 import panel_link  # the remote panel: a web page for asking her things without touching her face
@@ -419,6 +420,34 @@ def weather_say(text: str, mood: str = "speaking"):
             face.forecast_hat(False)
 
 
+def run_the_numbers(prompt: str):
+    """Her Number Board: each slide shows over her head while she says it, then the bottom line."""
+    show = record_book.presentation()
+    if not show["slides"]:
+        log_turn("command:numbers", prompt, show["empty"])
+        say(show["empty"])
+        return
+    log_turn("command:numbers", prompt, record_book_words(show))
+    slides = show["slides"]
+    try:
+        face.send(records.face_message(slides[0], 1, len(slides)))
+        say(show["intro"])
+        for i, slide in enumerate(slides, 1):
+            face.send(records.face_message(slide, i, len(slides)))
+            say(slide["said"])
+        face.send(records.face_message(verdict=show["verdict"]))
+        say(show["verdict"][1])
+        if show["small_print"]:
+            say(show["small_print"])
+    finally:
+        face.send("numbers:off")
+
+
+def record_book_words(show: dict) -> str:
+    return " ".join([show["intro"]] + [s["said"] for s in show["slides"]]
+                    + [show["verdict"][1], show["small_print"]]).strip()
+
+
 def imagine_out_loud(idea: str, intro: bool = False):
     """The imagination moment: her hands sweep a rainbow open, then she says the idea."""
     face.state("imagine")
@@ -482,12 +511,15 @@ water_tip = watering_tip.WaterTip(raining=lambda: sky_watch.raining,
 
 # weather trends from the greenhouse's readings (pressure, cooling fast); notices + daytime heads-ups
 trend_watch = trends.Trends(tucked_in=lambda now: winddown_done(now))
+# her record book: one small line a day from the node readings, for "run the numbers"
+record_book = records.RecordBook()
 
 
 def on_node_data(name, body, now=None):
     sky_watch.on_data(name, body, now)
     water_tip.on_data(name, body, now)
     trend_watch.on_data(name, body, now)
+    record_book.on_data(name, body, now)
 
 
 node_net = mesh.Mesh(on_data=on_node_data)
@@ -1876,6 +1908,10 @@ def handle_command(text: str, ran_long: bool = False):
         go_to_sleep()
         return
 
+    if records.ENABLED and records.asked(prompt):
+        run_the_numbers(prompt)
+        go_to_sleep()
+        return
     if trends.ENABLED and trends.asked(prompt):
         reply = trend_watch.answer(prompt)
         if "storm" in prompt:

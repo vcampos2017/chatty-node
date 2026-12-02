@@ -16,6 +16,7 @@ try:
     import doodles
     import dreams
     import forecast_hat
+    import number_board
     import quiet_hours
     import games
     import seasons
@@ -27,7 +28,7 @@ try:
     import pondering
     import trickster
 except ImportError:  # running from another folder
-    from . import chess_match, doodles, dreams, forecast_hat, games, imagine, morse, nodes, piano, pondering, quiet_hours, seasons, thanksgiving, trickster  # type: ignore
+    from . import chess_match, doodles, dreams, forecast_hat, games, number_board, imagine, morse, nodes, piano, pondering, quiet_hours, seasons, thanksgiving, trickster  # type: ignore
 import os
 
 # colors per state (eye/mouth color)
@@ -321,6 +322,7 @@ class FaceModel:
         self.morse = None         # Morse being sent: dict(start, unit, letters, beeps, total) (morse.py)
         self.piano = None         # a song she's playing: dict(start, song, lo, hi) (piano.py)
         self.forecast_until = 0.0  # her weather forecaster hat stays on until then (forecast_hat.py)
+        self.numbers = None       # the Number Board over her head while she runs the numbers (number_board.py)
 
         self.blink = 0.0          # 0 = no blink, 1 = fully closed
         self.next_blink = time.time() + self.rng.uniform(2, 5)
@@ -420,6 +422,23 @@ class FaceModel:
         until = forecast_hat.parse_face_message(value, now)
         if until is not None:
             self.forecast_until = until
+
+    def set_numbers(self, value: str, now: float | None = None):
+        """'numbers:slide|1|3|up|78|°F|Greenhouse high|Warmest in 12 days', 'numbers:verdict|DRY', 'numbers:off'."""
+        now = time.time() if now is None else now
+        got = number_board.parse(value, now)
+        if got is None:
+            return
+        if not got:                    # off: slide away
+            if self.numbers:
+                self.numbers["leaving"] = self.numbers["until"] = now + number_board.OFF_GRACE
+            return
+        if self.numbers and number_board.showing(self.numbers, now):
+            got["since"] = now - number_board.SLIDE_IN    # the board is already up: no drop
+        self.numbers = got
+
+    def numbers_on(self, now: float) -> bool:
+        return number_board.showing(self.numbers, now) and not self.red_on(now)
 
     def forecast_hat_on(self, now: float) -> bool:
         """Her weather forecaster hat (not over cat ears, the tiara, the rainbow or the
@@ -1064,7 +1083,10 @@ class FaceModel:
             self.drift_target = [0.0, 0.0]
         for i in range(2):
             self.drift[i] = _lerp(self.drift[i], self.drift_target[i], min(1.0, dt * 6))
-            self.gaze[i] = _lerp(self.gaze[i], exp["gaze"][i], ease)
+            target = exp["gaze"][i]
+            if self.numbers and self.state != "idle" and self.numbers_on(now):
+                target = (0.25, -0.45)[i]      # glancing up at her Number Board
+            self.gaze[i] = _lerp(self.gaze[i], target, ease)
 
         # cheeky wink: a quick left-eye wink every few seconds
         if self.state in ("mischief", "mischief_talk"):
@@ -1500,8 +1522,11 @@ class FaceModel:
         self._mouth(c, cx=w / 2 + gx * 0.5, cy=h * 0.76 + bob)
         if love:
             self._hearts(c, now, mouth=(w / 2 + gx * 0.5, h * 0.76 + bob))
-        if self.state in ACTUALLY_STATES:
-            self._finger(c, now, bob)
+        board = self.numbers is not None and self.numbers_on(now)
+        if self.state in ACTUALLY_STATES or board:
+            self._finger(c, now, bob)      # "Well, actually..." / pointing up at the board
+        if board:
+            number_board.draw(c, w, h, self.numbers, now)
         if self.thanks and not self.red_on(now):
             if not thanksgiving.draw_thanks_leaf(c, w, h, now, self.thanks[0], self.thanks[1], c.measure):
                 self.thanks = None
@@ -1712,8 +1737,9 @@ class FaceModel:
             tsize = max(14, int(h * 0.05))
             c.text(ttext, (w * 0.975 - c.measure(ttext, tsize), h * 0.035), tsize, TIMER_COLOR)
 
+        board = self.numbers is not None and self.numbers_on(now)
         # caption: the words Chatty heard (kept clear of the corner indicator)
-        if self.caption:
+        if self.caption and not board:
             csize = max(14, int(h * 0.05))
             text = '"' + self.caption + '"'
             room = w * (0.50 if ttext else 0.70)    # leave the corners free
@@ -1722,7 +1748,7 @@ class FaceModel:
             c.text(text, ((w - c.measure(text, csize)) / 2, h * 0.035), csize, CAPTION_COLOR)
 
         # night-mode notices: the newest one, under the caption if there is one
-        if self.notices:
+        if self.notices and not board:
             when, text = self.notices[-1]
             nsize = max(14, int(h * 0.048))
             stamp = time.strftime("%I:%M %p", time.localtime(when)).lstrip("0")
