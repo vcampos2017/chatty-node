@@ -37,7 +37,7 @@ import os
 import re
 import time
 from collections import deque
-from typing import Deque, Dict, List, Optional
+from typing import Deque, Dict, List, Optional, Tuple
 
 import requests
 
@@ -295,6 +295,31 @@ def _finish(prompt: str, session_id: str, history: Optional[List[dict]], reply: 
     if history is None:
         _remember(session_id, prompt, reply)
     return reply
+
+
+def write(prompt: str, system: str, max_tokens: int = 160, timeout: float = 0.0,
+          remote_only: bool = False) -> Optional[Tuple[str, str]]:
+    """Free writing for her own features (records' Number Board patter): no ESCALATE rule,
+    no trimming. The bigger brain first when it's up, else the Pi's model (unless
+    remote_only). (text, model) or None. The caller checks the words."""
+    global _remote_down_until
+    if not ENABLED:
+        return None
+    if remote_ready() and not privacy.find(prompt):
+        try:
+            text = _chat(REMOTE_MODEL, [], prompt, timeout or REMOTE_TIMEOUT, url=REMOTE_URL,
+                         keep_alive=REMOTE_KEEP_ALIVE, max_tokens=max_tokens, system=system)
+            return text, f"remote:{REMOTE_MODEL}"
+        except Exception as e:  # noqa: BLE001
+            _remote_down_until = time.time() + REMOTE_RETRY
+            print(f"(bigger brain unavailable for writing ({type(e).__name__}))", flush=True)
+    if remote_only:
+        return None
+    try:
+        return _chat(MODEL, [], prompt, timeout or TIMEOUT, max_tokens=max_tokens, system=system), MODEL
+    except Exception as e:  # noqa: BLE001
+        print(f"(local model couldn't write: {type(e).__name__})", flush=True)
+        return None
 
 
 def warm_up() -> None:
