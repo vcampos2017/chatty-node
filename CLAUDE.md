@@ -481,6 +481,19 @@ sudo systemctl restart chatty-voice
   `trickster[:meeting|:vote:<node>]`. Voice: "who's the trickster?", "call a meeting", "what's the trickster
   score?" (~/.local/share/chatty/trickster.json). Tiny the cat sometimes strolls through (never the trickster).
   CHATTY_TRICKSTER=0 off, _SHARE (0.15 when bored), _VOTE (25 s). Preview: `python3 scripts/preview_trickster.py`.
+- Pass It On (`telephone.py` + `telephone_line.py` on the face + `telephone_link.py`, 2026-12-06): Vincent asked for
+  a game of telephone, then "a friendly game of adding a random word" (no mishearing). "Play telephone" / "pass it
+  on" / "chinese whispers" / "play telephone with <phrase>": she asks for a short phrase (panel: she picks her own),
+  passes it down the online nodes in CHATTY_TELEPHONE_NODES order (rain,greenhouse,lightning,wordclock,matrix; quiet
+  ones skipped, none online = she does Rain/Greenhouse/Lightning's voices), each slips in ONE word from its own list
+  (`WORDS`: Rain "soggy", Lightning "zappy"...), then "It started as... And it came home as...!" + who added what.
+  Face: tin cans on a string, a spark runs to whoever has it, a bubble with the added words in gold (`phone:<hop>|
+  <labels>|<words>|<added>[|<start>]`, `phone:off`). A node running `scripts/telephone_peer.py` (optional,
+  `install_telephone_peer.sh <name>`, service chatty-telephone) picks its own word over `chatty/telephone/<node>/
+  hello|ask|said`; its reply counts only if it's the same phrase + exactly one word from `VOCAB`, else Chatty picks.
+  Private-sounding phrases never leave the Pi. Tiny sometimes sneaks onto the line. Follow-ups within 5 min: "who
+  added what?", "what did it turn into?", "another round". RAM only. CHATTY_TELEPHONE=0 off / _WAIT (4) / _PAUSE
+  (1.2). Try: `python3 src/telephone.py "the cat sat on the mat"`; preview: `python3 scripts/preview_telephone.py`.
 - Remote panel (`panel.py` web server + `panel_web/`, `panel_link.py` in the voice node): a web
   page at http://chatty-node:8080 (Tailscale) or her home WiFi address, for checking on her and
   asking her things without touching her face. Shows her mode, a picture of her screen with its
@@ -663,7 +676,7 @@ CHATTY_TOKEN (relay), CHATTY_REMOTE_OLLAMA_URL / _MODEL / _TIMEOUT (bigger brain
 CHATTY_VOICE_WAKE (0 = tap-only quiet mode), CHATTY_VOICE_ID, CHATTY_LOG_MODE
 (full/private/off), CHATTY_GREENHOUSE_URL, CHATTY_RAIN_URL, CHATTY_NODES,
 CHATTY_LAT / CHATTY_LON, CHATTY_MQTT_HOST, CHATTY_MESH_PHONE_MINUTES, CHATTY_ALERTS / _AMBER / _NIGHT, CHATTY_RED_ALERT / _REPEAT / _RINGS / _VOLUME, CHATTY_CURIOSITY,
-CHATTY_WHISPER / _MODEL / _BEAM / _FAST, CHATTY_MORNING_WEATHER (0 = off) / CHATTY_MORNING_TIME (7:30) / CHATTY_MORNING_BRIEFING / _NODES, CHATTY_BEDTIME / _NODES / _REST / _WINDOW, CHATTY_THANKSGIVING / _TIME / _WINDOW / _NODES, CHATTY_SEASONS / _TIME / _WINDOW / _SMALL, CHATTY_PONDER_EVERY, CHATTY_GAMES, CHATTY_DOODLES, CHATTY_FRACTALS / _SECONDS / _BUDGET_MS, CHATTY_SKY / _SPEAK, CHATTY_RAIN_WARN / _HOURS / _CHANCE, CHATTY_FORECASTER / CHATTY_FORECAST_HOURS / _SPEAK / _HAT, CHATTY_POLLEN_KEY / _EVERY / _HIGH, CHATTY_RAIN_HOLD / _HOURS, CHATTY_RECORDS / _SPELL, CHATTY_PATTER / _PI / _WAIT, CHATTY_TRENDS / CHATTY_TREND_PRESSURE / _FROST_AT / _TEMP_DROP / _GAP / _PHONE, CHATTY_WATER_TIP / _SPEAK / CHATTY_SKIP_WATER_IN, CHATTY_CARE / _PHONE, CHATTY_DOOR / _SPEAK / _CLOUD, CHATTY_PRIVACY, CHATTY_CLOUD_ASK, CHATTY_FACT_CHECK, CHATTY_DIM / _AFTER / _IDLE / _NIGHT, CHATTY_NIGHT_RED / _BRIGHT / _COLOR, CHATTY_TIMERS, CHATTY_CHESS / _SHARE / _PACE, CHATTY_TRICKSTER / _SHARE / _VOTE, CHATTY_IMAGINE / _SHARE / _SPEAK, CHATTY_MORSE / _WPM / _TONE / _VOLUME / _LISTEN, CHATTY_PIANO / _VOLUME / _MAX_SECONDS, CHATTY_SONGS_DIR, CHATTY_WIFI / _ROAM / _AVOID / _HOME / _HOME_MIN, CHATTY_CONTEXT / _TURNS / _MINUTES, CHATTY_ELIZA / _SHARE, CHATTY_HOME_PHONES / _AWAY_MINUTES / _SPEAK, CHATTY_TIDE_STATION / _UNITS / _EVERY, CHATTY_NODE_CLOCK, CHATTY_DREAMS, CHATTY_SOUNDS, IFTTT_KEY.
+CHATTY_WHISPER / _MODEL / _BEAM / _FAST, CHATTY_MORNING_WEATHER (0 = off) / CHATTY_MORNING_TIME (7:30) / CHATTY_MORNING_BRIEFING / _NODES, CHATTY_BEDTIME / _NODES / _REST / _WINDOW, CHATTY_THANKSGIVING / _TIME / _WINDOW / _NODES, CHATTY_SEASONS / _TIME / _WINDOW / _SMALL, CHATTY_PONDER_EVERY, CHATTY_GAMES, CHATTY_DOODLES, CHATTY_FRACTALS / _SECONDS / _BUDGET_MS, CHATTY_SKY / _SPEAK, CHATTY_RAIN_WARN / _HOURS / _CHANCE, CHATTY_FORECASTER / CHATTY_FORECAST_HOURS / _SPEAK / _HAT, CHATTY_POLLEN_KEY / _EVERY / _HIGH, CHATTY_RAIN_HOLD / _HOURS, CHATTY_RECORDS / _SPELL, CHATTY_PATTER / _PI / _WAIT, CHATTY_TRENDS / CHATTY_TREND_PRESSURE / _FROST_AT / _TEMP_DROP / _GAP / _PHONE, CHATTY_WATER_TIP / _SPEAK / CHATTY_SKIP_WATER_IN, CHATTY_CARE / _PHONE, CHATTY_DOOR / _SPEAK / _CLOUD, CHATTY_PRIVACY, CHATTY_CLOUD_ASK, CHATTY_FACT_CHECK, CHATTY_DIM / _AFTER / _IDLE / _NIGHT, CHATTY_NIGHT_RED / _BRIGHT / _COLOR, CHATTY_TIMERS, CHATTY_CHESS / _SHARE / _PACE, CHATTY_TRICKSTER / _SHARE / _VOTE, CHATTY_TELEPHONE / _NODES / _WAIT / _PAUSE, CHATTY_IMAGINE / _SHARE / _SPEAK, CHATTY_MORSE / _WPM / _TONE / _VOLUME / _LISTEN, CHATTY_PIANO / _VOLUME / _MAX_SECONDS, CHATTY_SONGS_DIR, CHATTY_WIFI / _ROAM / _AVOID / _HOME / _HOME_MIN, CHATTY_CONTEXT / _TURNS / _MINUTES, CHATTY_ELIZA / _SHARE, CHATTY_HOME_PHONES / _AWAY_MINUTES / _SPEAK, CHATTY_TIDE_STATION / _UNITS / _EVERY, CHATTY_NODE_CLOCK, CHATTY_DREAMS, CHATTY_SOUNDS, IFTTT_KEY.
 Each module's docstring lists its own settings.
 
 ## Testing without the Pi
