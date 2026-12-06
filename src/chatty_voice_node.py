@@ -47,6 +47,8 @@ import patter  # her own words for the Number Board, checked before she says the
 import records  # her record book and the Number Board ("run the numbers")
 import trends  # "the air pressure is dropping", "the greenhouse is cooling fast" (node readings)
 import piano  # "play the piano": song files, a piano sound made on the Pi, a keyboard on her face
+import telephone  # "play telephone": a phrase goes down the node line, each node slips in a word
+import telephone_link  # a node's own word-game player answers over MQTT (optional)
 import panel_link  # the remote panel: a web page for asking her things without touching her face
 import eliza  # a tribute to ELIZA: "Please go on."
 import small_talk  # "how are you?", "I'm not home right now": quick, warm, on the Pi
@@ -535,6 +537,15 @@ def on_node_data(name, body, now=None):
 
 node_net = mesh.Mesh(on_data=on_node_data)
 node_net.start()
+
+
+def nodes_online():
+    with node_net.tracker.lock:
+        return [n.name for n in node_net.tracker.nodes.values() if n.online]
+
+
+# the word game ("play telephone"): nodes that run telephone_peer.py pick their own word
+phone_game = telephone.Telephone(online=nodes_online, link=telephone_link.Link().start())
 trend_watch.publish = node_net.publish     # chatty/trends for the Matrix clock and friends
 trend_watch.start()
 
@@ -1538,6 +1549,31 @@ def thanksgiving_command(prompt: str, kind: str, value: str):
     go_to_sleep()
 
 
+def telephone_command(prompt: str, kind: str, value: str):
+    """The word game: pass a phrase down the node line, each node slips in one word."""
+    if kind in ("what", "who", "again"):
+        reply = (telephone.ABOUT if kind == "what" else
+                 phone_game.who_added() if kind == "who" else phone_game.again())
+        log_turn(f"command:telephone_{kind}", prompt, reply)
+        say(reply)
+        go_to_sleep()
+        return
+    phrase = value
+    if not phrase and wake_source != "panel":
+        say(pick(telephone.ASK_LINES))
+        heard, _, _ = listen_once(10, min_words=telephone.MIN_WORDS)
+        phrase = telephone.clean_phrase(strip_wake(heard))
+        if not phrase:
+            say(pick(telephone.MY_TURN))
+    private = bool(phrase and privacy.needs_asking(phrase))
+    log_turn("command:telephone", prompt, notes="private: kept on the Pi" if private else None)
+    try:
+        phone_game.play(phrase, say=say, face=face.send, stop=red_waiting, private=private)
+    finally:
+        face.send("phone:off")
+    go_to_sleep()
+
+
 def piano_command(prompt: str, kind: str, value: str):
     """The piano: play a song (named, any, or again), list the songs, or how to add one."""
     songs = piano.library()
@@ -1780,6 +1816,10 @@ def handle_command(text: str, ran_long: bool = False):
     thanks_ask = thanksgiving.asked(prompt)
     if thanks_ask:
         thanksgiving_command(prompt, *thanks_ask)
+        return
+    phone_ask = telephone.asked(prompt, last_at=phone_game.last_at)    # before the piano's "play ..."
+    if phone_ask:
+        telephone_command(prompt, *phone_ask)
         return
     piano_ask = piano.asked(prompt) if prompt and (not morse_ask or morse_ask[0] in ("again", "slower")) else None
     if morse_ask and piano_ask and piano.last["at"] > morse.last["at"]:

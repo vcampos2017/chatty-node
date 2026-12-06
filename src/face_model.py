@@ -26,9 +26,10 @@ try:
     import nodes
     import piano
     import pondering
+    import telephone_line
     import trickster
 except ImportError:  # running from another folder
-    from . import chess_match, doodles, dreams, forecast_hat, games, number_board, imagine, morse, nodes, piano, pondering, quiet_hours, seasons, thanksgiving, trickster  # type: ignore
+    from . import chess_match, doodles, dreams, forecast_hat, games, number_board, imagine, morse, nodes, piano, pondering, quiet_hours, seasons, telephone_line, thanksgiving, trickster  # type: ignore
 import os
 
 # colors per state (eye/mouth color)
@@ -323,6 +324,7 @@ class FaceModel:
         self.piano = None         # a song she's playing: dict(start, song, lo, hi) (piano.py)
         self.forecast_until = 0.0  # her weather forecaster hat stays on until then (forecast_hat.py)
         self.numbers = None       # the Number Board over her head while she runs the numbers (number_board.py)
+        self.phone = None         # the word game's party line across the top (telephone_line.py)
 
         self.blink = 0.0          # 0 = no blink, 1 = fully closed
         self.next_blink = time.time() + self.rng.uniform(2, 5)
@@ -436,6 +438,16 @@ class FaceModel:
         if self.numbers and number_board.showing(self.numbers, now):
             got["since"] = now - number_board.SLIDE_IN    # the board is already up: no drop
         self.numbers = got
+
+    def set_phone(self, value: str, now: float | None = None):
+        """'phone:2|Chatty,Rain,Garden|the soggy cat|1', 'phone:reveal|...|<start>', 'phone:off'."""
+        now = time.time() if now is None else now
+        got = telephone_line.parse(value, now)
+        if got is not None:
+            self.phone = got or None
+
+    def phone_on(self, now: float) -> bool:
+        return telephone_line.showing(self.phone, now) and not self.red_on(now)
 
     def numbers_on(self, now: float) -> bool:
         return number_board.showing(self.numbers, now) and not self.red_on(now)
@@ -1527,6 +1539,8 @@ class FaceModel:
             self._finger(c, now, bob)      # "Well, actually..." / pointing up at the board
         if board:
             number_board.draw(c, w, h, self.numbers, now)
+        elif self.phone is not None and self.phone_on(now):
+            telephone_line.draw(c, w, h, self.phone, now)
         if self.thanks and not self.red_on(now):
             if not thanksgiving.draw_thanks_leaf(c, w, h, now, self.thanks[0], self.thanks[1], c.measure):
                 self.thanks = None
@@ -1737,7 +1751,8 @@ class FaceModel:
             tsize = max(14, int(h * 0.05))
             c.text(ttext, (w * 0.975 - c.measure(ttext, tsize), h * 0.035), tsize, TIMER_COLOR)
 
-        board = self.numbers is not None and self.numbers_on(now)
+        board = (self.numbers is not None and self.numbers_on(now)) or \
+            (self.phone is not None and self.phone_on(now))    # the top of the screen is taken
         # caption: the words Chatty heard (kept clear of the corner indicator)
         if self.caption and not board:
             csize = max(14, int(h * 0.05))
