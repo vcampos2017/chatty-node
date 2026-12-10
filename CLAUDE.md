@@ -607,6 +607,9 @@ sudo systemctl restart chatty-voice
   `tts_piper.play` waits CHATTY_SPEAKER_WAIT (4 s) when the USB speakerphone drops off for a moment
   ("No such device"); still gone = `SpeakerMissing`, and `say()` carries on (words on the panel/log only)
   instead of the "Oops, something hiccuped" error (2026-12-01, seen at 22:02 with the mic dropping out too).
+  `tts_piper.for_speech` respells words Piper says wrong, for speech only (2026-12-02: "Mm-hmm" has no
+  vowels, so Piper spelled it "M H M"; now said as CHATTY_SAY_MM_HMM, default "Um-hum"; screen and logs keep
+  "Mm-hmm"). Hear spellings as written: `python3 src/tts_piper.py "Mm-hmm" "Um-hum"`.
 - `words.py`: her name and its soundalikes (WAKE_VARIANTS), filler words, yes/no/thanks and
   `normalize` / `fix_name` / `strip_wake` / `clean_for_speech`, moved out of the voice node
   (2026-11-13) so tests import them instead of lifting code out of a file that opens the mic.
