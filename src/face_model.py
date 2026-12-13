@@ -13,6 +13,7 @@ import time
 
 try:
     import chess_match
+    import deerstalker
     import doodles
     import dreams
     import forecast_hat
@@ -29,7 +30,7 @@ try:
     import telephone_line
     import trickster
 except ImportError:  # running from another folder
-    from . import chess_match, doodles, dreams, forecast_hat, games, number_board, imagine, morse, nodes, piano, pondering, quiet_hours, seasons, telephone_line, thanksgiving, trickster  # type: ignore
+    from . import chess_match, deerstalker, doodles, dreams, forecast_hat, games, number_board, imagine, morse, nodes, piano, pondering, quiet_hours, seasons, telephone_line, thanksgiving, trickster  # type: ignore
 import os
 
 # colors per state (eye/mouth color)
@@ -322,6 +323,7 @@ class FaceModel:
         self.cone = None          # when the ice cream mix-up's cone showed up
         self.morse = None         # Morse being sent: dict(start, unit, letters, beeps, total) (morse.py)
         self.piano = None         # a song she's playing: dict(start, song, lo, hi) (piano.py)
+        self.sleuth_until = 0.0    # her deerstalker cap stays on until then (deerstalker.py, sleuth.py)
         self.forecast_until = 0.0  # her weather forecaster hat stays on until then (forecast_hat.py)
         self.numbers = None       # the Number Board over her head while she runs the numbers (number_board.py)
         self.phone = None         # the word game's party line across the top (telephone_line.py)
@@ -424,6 +426,16 @@ class FaceModel:
         until = forecast_hat.parse_face_message(value, now)
         if until is not None:
             self.forecast_until = until
+
+    def set_sleuth(self, value: str, now: float | None = None):
+        """'sleuth:420': her deerstalker cap on for 420 s while she listens; 'sleuth:off'."""
+        until = deerstalker.parse_face_message(value, now)
+        if until is not None:
+            self.sleuth_until = until
+
+    def sleuth_on(self, now: float) -> bool:
+        return (now < self.sleuth_until and self.state not in TINY_STATES + SNAPPED_STATES + IMAGINE_STATES
+                and not self.wig_on(now) and not self.red_on(now))
 
     def set_numbers(self, value: str, now: float | None = None):
         """'numbers:slide|1|3|up|78|°F|Greenhouse high|Warmest in 12 days', 'numbers:verdict|DRY', 'numbers:off'."""
@@ -1444,6 +1456,8 @@ class FaceModel:
             self.season_drift.draw(c, w, h, BACKGROUND, dim)
         if self.wig_on(now):
             self._powdered_wig(c, now, bob)   # a classical piece: the wig goes on
+        elif self.sleuth_on(now):
+            deerstalker.draw(c, w, h, now, bob)    # on the case: listening for a mystery sound
         elif self.forecast_hat_on(now):
             forecast_hat.draw(c, w, h, now, bob)   # talking weather: her forecaster hat
         elif thanks_day and self.hat_on(now):
