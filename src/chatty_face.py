@@ -231,6 +231,8 @@ def read_messages(sock, face: FaceModel, dimmer=None, red=None):
                 face.set_morse(value)
             elif key == "thanks":   # "thanks:pie": a golden thank-you leaf (thanksgiving.py)
                 face.add_thanks(value)
+            elif key == "sleuth":     # "sleuth:420" / "sleuth:off": her deerstalker cap (deerstalker.py)
+                face.set_sleuth(value)
             elif key == "forecast":   # "forecast:90" / "forecast:off": her weather hat (forecast_hat.py)
                 face.set_forecast(value)
             elif key == "numbers":   # "numbers:slide|1|3|up|78|°F|label|line", "numbers:off" (number_board.py)

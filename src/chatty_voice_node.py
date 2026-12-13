@@ -55,6 +55,7 @@ import small_talk  # "how are you?", "I'm not home right now": quick, warm, on t
 import chat_memory  # the last few exchanges, so "please" and "what about tomorrow?" make sense
 import homecoming  # "Welcome home, Vincent!" when his phone is back on the home WiFi (off until set up)
 import thanksgiving  # Thanksgiving: her hat, a thank-you to each node, her harvest waltz, a gratitude jar
+import sleuth  # detective Chatty: her deerstalker cap on, recording the room at a set time (CHATTY_SLEUTH)
 import seasons  # the first day of summer (shades, the money breeze, her shuffle) and spring / fall / winter
 from words import (  # her name, filler, yes/no/thanks and tidy speech (src/words.py)
     WAKE_VARIANTS, FILLER_WORDS, NAME_AFTER, YES_WORDS, THANKS_PHRASES, JUST_NO, CONFIRM_NOISE,
@@ -190,6 +191,7 @@ def _arecord_once():
             if not chunk:
                 break
             last_audio[0] = time.time()
+            detective.feed(chunk)       # only does anything while she's on the case (sleuth.py)
             try:
                 q.put_nowait(chunk)
             except queue.Full:
@@ -677,6 +679,9 @@ letters = chess_mail.Correspondence()   # games by letter through the door
 panel = panel_link.Panel(log_mode=convo.indicator)
 # the last few exchanges (voice and panel alike, RAM only), forgotten after a few quiet minutes
 chat = chat_memory.ChatMemory()
+
+# detective Chatty: records her own mic stream in the CHATTY_SLEUTH window (off when unset)
+detective = sleuth.Sleuth(rate=CAPTURE_RATE, face_send=face.send, notice=face.notice).start()
 
 # start capture
 t = threading.Thread(target=arecord_reader, daemon=True)
