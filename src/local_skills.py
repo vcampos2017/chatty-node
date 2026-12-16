@@ -260,7 +260,13 @@ def _math(text: str) -> Optional[str]:
     return math_skill.handle(text)
 
 
-SKILLS = [_system, _math, _time, _date, _greenhouse, _weather, _news]
+def _heteronyms(text: str) -> Optional[str]:
+    """ "What's a heteronym?": a little demo of words said two ways (heteronyms.py)."""
+    import heteronyms
+    return heteronyms.handle(text)
+
+
+SKILLS = [_system, _math, _time, _date, _greenhouse, _weather, _news, _heteronyms]
 
 
 def weather_asked(text: str) -> bool:

@@ -9,6 +9,8 @@ import wave
 from pathlib import Path
 from typing import Callable, List, Optional
 
+import heteronyms  # read / read, close / close... (CHATTY_HETERONYMS)
+
 PIPER_BIN = Path(os.getenv("CHATTY_PIPER_BIN", "/home/pi/chatty/voices/piper/piper"))
 PIPER_MODEL = Path(
     os.getenv("CHATTY_PIPER_MODEL", "/home/pi/chatty/voices/piper/voice.onnx")
@@ -34,10 +36,11 @@ SAY_AS = [
 
 
 def for_speech(text: str) -> str:
-    """The text as Piper should get it: words it mispronounces respelled the way they sound."""
+    """The text as Piper should get it: words it mispronounces respelled the way they sound,
+    and heteronyms ("close the door" / "the storm is close") respelled for this sentence."""
     for pattern, spoken in SAY_AS:
         text = pattern.sub(spoken, text)
-    return text
+    return heteronyms.fix(text)
 
 
 class SpeakerMissing(RuntimeError):
