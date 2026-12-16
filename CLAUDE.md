@@ -617,6 +617,12 @@ sudo systemctl restart chatty-voice
   `tts_piper.for_speech` respells words Piper says wrong, for speech only (2026-12-02: "Mm-hmm" has no
   vowels, so Piper spelled it "M H M"; now said as CHATTY_SAY_MM_HMM, default "Um-hum"; screen and logs keep
   "Mm-hmm"). Hear spellings as written: `python3 src/tts_piper.py "Mm-hmm" "Um-hum"`.
+  `heteronyms.py` (2026-12-16, Vincent asked): words said two ways are respelled for Piper only, where the next or
+  previous word makes the meaning clear ("wind-down" -> "wined-down", "Close the windows" -> "Cloze", "I read it
+  yesterday" -> "red", "made of lead" -> "led", "excuse me", "looks content", "tear it", "dove into", "separate the").
+  Piper's espeak-ng already gets live / record / object / present / desert right, so those are left alone; unsure
+  words are too. Plain regex rules, under 1 ms. "What's a heteronym?" answers locally with a demo. CHATTY_HETERONYMS=0
+  off. Try: `python3 src/heteronyms.py "text"`, hear it: `--say "text"` (voice service stopped).
 - `words.py`: her name and its soundalikes (WAKE_VARIANTS), filler words, yes/no/thanks and
   `normalize` / `fix_name` / `strip_wake` / `clean_for_speech`, moved out of the voice node
   (2026-11-13) so tests import them instead of lifting code out of a file that opens the mic.
