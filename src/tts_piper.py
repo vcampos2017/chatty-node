@@ -1,5 +1,7 @@
 import array
 import os
+import re
+import sys
 import subprocess
 import tempfile
 import time
@@ -21,13 +23,30 @@ SPEAKER_WAIT = float(os.getenv("CHATTY_SPEAKER_WAIT", "4"))
 _GONE = ("No such device", "Cannot get card index")
 
 
+# Words Piper says wrong as written. Piper's phonemizer spells out a word with no vowels, so
+# "Mm-hmm" came out as letters, "M H M" (Vincent, 2026-12-02). Only the spoken text changes;
+# the screen, panel and logs still show "Mm-hmm". CHATTY_SAY_MM_HMM sets the spoken spelling
+# (try some with: python3 src/tts_piper.py "Um-hum" "Mmm hmm").
+MM_HMM = os.getenv("CHATTY_SAY_MM_HMM", "Um-hum")
+SAY_AS = [
+    (re.compile(r"\b(?:m+[- ]?h+m+|mh+m+)\b", re.I), MM_HMM),   # mm-hmm, mmhmm, mm hmm, mhm
+]
+
+
+def for_speech(text: str) -> str:
+    """The text as Piper should get it: words it mispronounces respelled the way they sound."""
+    for pattern, spoken in SAY_AS:
+        text = pattern.sub(spoken, text)
+    return text
+
+
 class SpeakerMissing(RuntimeError):
     """The speaker wasn't there, even after waiting a few seconds. Not a bug in her answer."""
 
 
 def speak(text: str, on_level: Optional[Callable[[float], None]] = None) -> None:
     """Speak text with Piper. on_level, if given, gets mouth levels (0..1) during playback."""
-    text = (text or "").strip()
+    text = for_speech((text or "").strip())
     if not text:
         return
 
@@ -132,3 +151,15 @@ def _play_once(wav_path: str, envelope: List[float],
     if p.returncode != 0:
         return (err or b"").decode("utf-8", errors="ignore")[:500]
     return None
+
+
+if __name__ == "__main__":
+    # Hear how Piper says each one, as written (no respelling): python3 src/tts_piper.py "Mm-hmm" "Um-hum"
+    for words in sys.argv[1:] or ["Mm-hmm", "Um-hum", "Mmm hmm", "Uh-huh"]:
+        print(words, flush=True)
+        SAY_AS_SAVED, SAY_AS[:] = SAY_AS[:], []
+        try:
+            speak(words)
+        finally:
+            SAY_AS[:] = SAY_AS_SAVED
+        time.sleep(0.6)
