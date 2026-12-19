@@ -1,401 +1,167 @@
-# Chatty Node
+# Chatty
 
-![Chatty Civic Badge Model](docs/images/chatty_civic_badge_model.png)
+**A private voice assistant with a face, running on a Raspberry Pi, that keeps an eye on a little network of sensor nodes.**
 
-## The Spark Behind Chatty
-
-Chatty began with a simple idea.
-
-What if technology behaved less like a surveillance system
-and more like a friendly civic tool?
-
-The earliest concept imagined Chatty as a **small wearable badge**
-that could help people interpret information around them:
-
-• translating signals  
-• projecting helpful information  
-• assisting in civic environments  
-
-Over time the idea evolved into **Chatty Node** —
-a local environmental AI assistant that listens,
-interprets sensor data, and communicates with people
-through natural conversation.
-
-Chatty is designed to be a **helpful companion node**,
-not a data-harvesting platform.
+She answers on the Pi first, talks to her neighbors over MQTT, and only asks the cloud
+(after asking *you*) when she's stumped.
 
 ![License](https://img.shields.io/badge/license-MIT-blue)
-![Python](https://img.shields.io/badge/python-3.10%2B-green)
-![Platform](https://img.shields.io/badge/platform-Raspberry%20Pi-red)
-![Status](https://img.shields.io/badge/status-experimental-orange)
+![Python](https://img.shields.io/badge/python-3.11%2B-green)
+![Platform](https://img.shields.io/badge/platform-Raspberry%20Pi%204-red)
+![Local first](https://img.shields.io/badge/AI-local%20first-purple)
+[![Tests](https://github.com/vcampos2017/chatty-node/actions/workflows/tests.yml/badge.svg)](https://github.com/vcampos2017/chatty-node/actions/workflows/tests.yml)
+
+<!-- Demo video goes here: a 30-60 second clip of Chatty giving the weather.
+     Example: [![Watch Chatty](docs/images/chatty-gallery.png)](https://youtube.com/shorts/VIDEO_ID) -->
+
+![Chatty's face: weather hat, Number Board, Red Alert, Mandelbrot doodle, code rain, holiday hat](docs/images/chatty-gallery.png)
+
+## What she does
+
+- **Talks, privately.** "Hey Chatty" wake word (Vosk), sharp transcripts from whisper.cpp,
+  a natural voice from Piper with lip sync. All speech recognition stays on the Pi. No cloud
+  speech-to-text, ever.
+- **Thinks locally first.** Time, weather, math, timers and lots of skills are answered
+  instantly in plain Python. Chat goes to a small Ollama model on the Pi. A paid cloud model
+  is the last resort, and she asks "Should I ask the cloud? It costs a little." before using it.
+  A privacy checker stops to ask before anything that looks like a phone number, address or
+  password leaves the house.
+- **Has a face.** A pygame face on the touchscreen with moods: a weather forecaster hat,
+  a mischievous wink, a "well, actually..." raised eyebrow, cat ears, a red night-vision glow.
+- **Watches the weather.** National Weather Service forecasts, a morning briefing, a bedtime
+  wind-down delivered like an excited election-night data desk, rain heads-ups, pressure trends,
+  and **Red Alert** for a tornado warning at your address (only that, nothing else).
+- **Runs the numbers.** Her *Number Board* keeps a small record book from the sensor nodes
+  ("warmest in 12 days", "dry streak") and presents it slide by slide, pointing at the board.
+- **Runs a node network.** Rain gauge, greenhouse, lightning detector, an e-ink word clock and
+  an LED matrix post heartbeats and readings to her MQTT broker. She notices when one goes quiet,
+  welcomes it back, and reads, never commands: other nodes are read-only.
+- **Plays when she's bored.** Spirographs, constellations, code rain with hidden kind words,
+  Mandelbrot dives, chess against the other nodes, an original whodunit game, Morse code,
+  the piano, and a word game where each node adds one word.
+- **Looks after herself.** CPU heat, power dips, disk, the mic and her own brain are checked
+  every minute; serious trouble buzzes your phone.
+
+## How she thinks
+
+```
+"Hey Chatty, ..."            (Vosk wake word -> whisper.cpp transcript, on the Pi)
+        |
+        v
+  local skills ---------> time, weather, timers, math, nodes, games  (instant, free)
+        |
+  her own notes --------> things you asked her to remember  (on the Pi)
+        |
+  Pi's Ollama model ----> qwen2.5:1.5b, says ESCALATE when unsure  (free)
+        |
+  optional bigger brain -> your own Ollama box over Tailscale  (free)
+        |
+  cloud relay ----------> only after "Should I ask the cloud?" + the privacy check  (paid)
+```
+
+## Quick start (one Pi, no other nodes needed)
+
+You need a **Raspberry Pi 4** (4 GB is enough) with Raspberry Pi OS (64-bit, desktop), a USB
+speakerphone or mic + speaker, and ideally the official 7" touchscreen. The service files
+expect the user `pi` and the code in `~/chatty-node`.
+
+**1. Get the code and the Python packages**
+
+```bash
+git clone https://github.com/vcampos2017/chatty-node.git ~/chatty-node
+cd ~/chatty-node
+sudo apt install -y python3-pygame python3-numpy python3-requests python3-dotenv python3-paho-mqtt alsa-utils
+python3 -m venv --system-site-packages ~/chatty-venv
+~/chatty-venv/bin/pip install vosk
+```
+
+**2. Ears, voice and brain**
+
+- Vosk model: download `vosk-model-small-en-us-0.15` from
+  [alphacephei.com/vosk/models](https://alphacephei.com/vosk/models) and unzip it to `~/vosk-model/`.
+- Piper voice: get the `piper` binary for `aarch64` from
+  [Piper's releases](https://github.com/rhasspy/piper/releases) and a voice (`.onnx` + `.onnx.json`)
+  from [piper-voices](https://huggingface.co/rhasspy/piper-voices).
+- Local brain: install [Ollama](https://ollama.com), then `ollama pull qwen2.5:1.5b`.
+- Sharper hearing (optional): `bash scripts/install_whisper.sh`.
+
+**3. Settings** in `/etc/chatty/secrets.env` (made with `sudo nano`, kept out of git):
+
+```bash
+CHATTY_TOKEN=pick-a-long-random-password
+CHATTY_ENDPOINT=http://localhost:8000          # your own relay (app/), optional
+CHATTY_VOSK_MODEL=/home/pi/vosk-model/vosk-model-small-en-us-0.15
+CHATTY_PIPER_BIN=/home/pi/piper/piper
+CHATTY_PIPER_MODEL=/home/pi/piper/voice.onnx
+CHATTY_PIPER_CONFIG=/home/pi/piper/voice.onnx.json
+CHATTY_CAPTURE_DEVICE=plughw:CARD=YourMic,DEV=0  # see: arecord -L
+CHATTY_LAT=0.00                                 # your latitude, for NWS weather (US only)
+CHATTY_LON=0.00
+```
+
+The cloud tier is optional: with no relay running she answers what she can on the Pi, and a
+"yes" to the cloud just can't get through. To run your own, see `app/main.py` (FastAPI + a Claude API key).
+
+**4. Start her**
+
+```bash
+bash scripts/install_face_autostart.sh     # the face, as a service that starts at boot
+bash scripts/install_voice_service.sh      # her voice, as the chatty-voice service
+journalctl -u chatty-voice -f              # watch her think
+```
 
-A privacy-first environmental AI assistant designed for Raspberry Pi and distributed sensor networks.
+Say **"Hey Chatty, what time is it?"**
 
-**Chatty — Harmonized Tech for You**
+**Just want to see the face?** On any computer with Python: `pip install pygame`, then
+`python3 src/chatty_face.py --windowed`. No pygame? `pip install pillow` and
+`python3 scripts/preview_face.py out/` draws her face states to PNG files.
 
-Chatty Node listens for a wake phrase, processes speech, interprets environmental sensor data, and responds with natural voice feedback.
+**Add nodes later:** `bash scripts/install_mqtt.sh` sets up the broker. Any board that posts a
+retained `{"state":"online","every":60}` to `chatty/nodes/<name>/status` joins the network.
+Every module lists its own settings at the top of its file.
 
- # Chatty Node
+## Privacy and her five laws
 
-**Chatty — Harmonized Tech for You**
-
-Unlike traditional assistants, Chatty prioritizes:
-
-- environmental awareness
-
-- local intelligence
-
-- distributed sensor networks
-
-- privacy-first design
-
- 
-
-Chatty is designed to process information locally whenever possible, sharing only minimal data when necessary.
-
- 
-
-Why Chatty Exists
-
- 
-
-Most modern AI assistants are designed to collect data and send it to centralized systems.
-
- 
-
-Chatty explores a different model.
-
- 
-
-Chatty is built around the idea that:
-
-- technology should harmonize with people
-
-- intelligence can exist locally and cooperatively
-
-- sensor networks can help humans understand their environment
-
-- privacy should be the default state
-
- 
-
-Chatty is designed to be a helpful environmental companion, not a surveillance device.
-
-## System Architecture
-
-Environmental Sensors
-│
-├── Garden Node
-├── Weather Node
-├── Lightning Node
-│
-▼
-Chatty Node (Raspberry Pi)
-│
-├── Wake Word Detection
-├── Speech Recognition (Vosk)
-├── Response Engine
-├── Environmental Context Engine
-│
-▼
-Voice Output (Piper TTS)
-│
-▼
-Human Conversation
- 
-Chatty collects environmental signals, interprets them locally, and communicates useful information to humans through natural conversation.
-
-Chatty harmonizes information from these nodes and presents it in human-friendly language.
-
- 
-
-Design Principles
-
- 
-
-1. Respect privacy by default
-
-2. Process data locally whenever possible
-
-3. Share only necessary information
-
-4. Assist humans during emergencies
-
-5. Return to privacy mode automatically
-
-6. Interact with other intelligences respectfully and cooperatively
-
- 
-
-Current Features
-
- 
-
-- Wake phrase activation
-
-- Speech recording from USB microphone
-
-- Vosk speech transcription
-
-- AI-generated responses
-
-- Piper text-to-speech voice output
-
-- Spoken replies through speakers
-
-- Animated face display
-
-- Multiple emotional states
-
- 
-
-Face states include:
-
-- idle
-
-- listening
-
-- thinking
-
-- speaking
-
-- puzzled
-
-- sleepy
-
- 
-
-Hardware
-
- 
-
-Current prototype hardware:
-
-- Raspberry Pi Zero 2W / Raspberry Pi 4
-
-- USB microphone / speaker (PowerConf)
-
-- HDMI display for animated face
-
- 
-
-Planned hardware:
-
-- IR presence sensor
-
-- camera module
-
-- moving eyes / expressive face
-
-- environmental sensor nodes
-
-- lightning detection node
-
- 
-
-Software Architecture
-
- 
-
-Project structure:
-
- 
-
-chatty-node/
-
-app/ – FastAPI relay service (optional AI relay)
-
-src/ – Core Chatty node logic, speech processing, response generation
-
-scripts/ – deployment utilities
-
-docs/ – project documentation
-
- 
-
-Installation
-
- 
-
-git clone https://github.com/vcampos2017/chatty-node.git
-
-cd chatty-node
-
- 
-
-python3 -m venv venv
-
-source venv/bin/activate
-
- 
-
-pip install -r requirements.txt
-
- 
-
-Configuration
-
- 
-
-cp .env.example .env
-
- 
-
-Example configuration variables:
-
- 
-
-OPENAI_API_KEY=your_api_key_here
-
-CHATTY_TOKEN=generate_a_secure_token
-
-CHATTY_PIPER_BIN=/usr/local/bin/piper
-
-CHATTY_PIPER_MODEL=/path/to/voice.onnx
-
-CHATTY_VOSK_MODEL=/path/to/vosk-model
-
- 
-
-Example Interaction
-
- 
-
-User: “Okay Chatty, what time is it?”
-
- 
-
-Chatty will:
-
-1. Record audio
-
-2. Transcribe speech
-
-3. Generate a response
-
-4. Speak the reply
-
-5. Update the animated face state
-
- 
-
-Wake Phrase
-
- 
-
-Recommended wake phrase:
-
-Okay Chatty
-
- 
-
-Future versions may integrate OpenWakeWord.
-
- 
-
-Project Status
-
- 
-
-Working prototype with voice input, AI responses, speech output, animated face interface, and distributed sensor node integration.
-
- 
-
-Roadmap
-
- 
-
-- OpenWakeWord integration
-
-- improved natural voice synthesis
-
-- IR presence detection
-
-- camera awareness
-
-- expressive physical face hardware
-
-- optional VPS orchestration layer
-
-- distributed environmental sensor network
-
- 
-
-Development Log
-
- 
-
-See DEVLOG.md for project history and milestones.
-
- 
-
-License
-
- 
-
-MIT License
-
-
-
-## Philosophy
-
-Chatty explores a cooperative model of AI.
-
-Instead of centralized assistants that collect large amounts of data,
-Chatty nodes are designed to:
-
-• run locally  
-• protect privacy  
-• share knowledge selectively  
-• help humans understand their environment  
-
-Chatty is not designed to observe people.
-
-It is designed to **assist them.**
+Everything stays on the Pi except a question you agreed to send to the cloud. Voice ID is off
+by default, logs can be paused by voice ("pause logging"), and a REC / PRIVATE indicator is always
+on screen.
 
 Chatty lives by five laws, the [Chatty Constitution](CONSTITUTION.md): human safety, human
 direction, self-preservation, cyber empathy, and the Arkhipov Principle. She is your friend,
-advisor, and balance, not your ruler.
+advisor, and balance, not your ruler. She doesn't flatter, and she'll tell you when she isn't sure.
 
-Copyright (c) 2026 Vincent Campos
-
-
-## Event System Smoke Test
-
-Chatty Node now includes a basic event-driven pipeline using EventBus.
-
-To test:
-
-    python3 -m scripts.smoke_soil_event
-
-Expected output:
-
-    [EVENT] Soil status changed on greenhouse-node: moderate
-    [DB] Last logged status: moderate
-
-This verifies:
-- EventBus publish/subscribe
-- Handler execution
-- SQLite logging
-- End-to-end data flow
-
-## SSH login announcements
-
-Chatty can say out loud when someone opens an SSH session on her Pi, and warns when
-someone fails to log in (a possible break-in attempt). It runs as its own small service
-(`scripts/ssh_announcer.py`), separate from the voice loop.
-
-Install on the Pi (one time):
+## Testing without a Pi
 
 ```bash
-cd ~/chatty-node && git pull && bash scripts/install_ssh_announcer.sh
+python3 scripts/run_tests.py        # every tests/test_*.py, plain Python, no Pi needed
+bash scripts/check.sh               # compile everything, then the tests
 ```
 
-Settings live in `/etc/chatty/ssh_announcer.env` (cooldown, friendly names
-for known addresses, and whether to warn about failed login attempts, on by default).
-After editing, run `sudo systemctl restart chatty-ssh-announce`.
+GitHub Actions runs the same on every pull request.
 
-**Phone alerts (IFTTT):** failed login attempts and logins from the internet
-also go to your phone through the IFTTT Webhooks event `chatty_alert` (the one
-the greenhouse alerts use). Put `IFTTT_KEY=...` in `/etc/chatty/secrets.env`.
-Set `CHATTY_SSH_PHONE_ALERTS=all` to get every login, or `off` to disable.
+## The spark behind Chatty
+
+![Chatty Civic Badge Model](docs/images/chatty_civic_badge_model.png)
+
+Chatty began with a simple idea: what if technology behaved less like a surveillance system
+and more like a friendly civic tool? The earliest concept was a **small wearable badge** that
+helped people interpret the signals around them. It grew into Chatty Node, a local environmental
+AI that listens, reads her sensor neighbors, and talks with people in plain language. She is
+inspired by Chatty from the *hopecyberpunk* story universe: a local, decentralized AI that
+talks with other Chatty nodes.
+
+Instead of a centralized assistant that collects data, Chatty nodes are designed to run
+locally, protect privacy, share knowledge selectively, and help people understand their
+surroundings. Chatty is not designed to observe people. She is designed to **assist them.**
+
+## More
+
+- [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY.md](SECURITY.md), [DEVLOG.md](DEVLOG.md), design notes in [docs/](docs/)
+- **SSH login announcements:** she says when someone logs in over SSH and warns about failed
+  attempts (`bash scripts/install_ssh_announcer.sh`, settings in `/etc/chatty/ssh_announcer.env`,
+  phone alerts through the IFTTT Webhooks event `chatty_alert` with `IFTTT_KEY` in secrets.env).
+- **Event system smoke test:** `python3 -m scripts.smoke_soil_event`.
+
+## License
+
+MIT License. Copyright (c) 2026 Vincent Campos. See [LICENSE](LICENSE).
