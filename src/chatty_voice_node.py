@@ -34,6 +34,7 @@ import self_care  # she watches her own temperature, power, disk, Ollama and mic
 import door as door_mod  # typed, signed messages from people she's given a key (off without keys)
 import quiet_hours
 import privacy  # asks before anything private-sounding leaves the Pi
+import encyclopedia  # "who was Ada Lovelace?": looked up on Wikipedia instead of guessed (opt-in)
 import honesty  # her honesty score: a point for "I don't know", two lost for a guess the cloud catches
 import fact_check  # double-checks factual answers (and every "Well, actually...") before she says them
 import timers  # "set a timer for ten minutes", "wake me up at seven"
@@ -1089,7 +1090,22 @@ def answer(prompt: str, cloud_ok: bool = False, local_guess: Optional[str] = Non
                 # Tier 2: small model on the Pi; None means "pass it up"
                 tier = "local_llm"
                 local_llm.last_passed = False
-                if not (relay.ENABLED and fact_check.skip_local(prompt)):
+                local_llm.last_confidence = local_llm.last_model = None
+                looked_up = "none"
+                if encyclopedia.suits(prompt):
+                    # look it up before any model guesses (Wikipedia; only the topic words leave)
+                    face.state("thinking")
+                    reply, looked_up = unless_red(encyclopedia.answer, prompt, local_llm.grounded)
+                    if looked_up in ("read", "grounded"):
+                        tier = "encyclopedia"
+                        honesty.record("lookup", local_llm.last_model or "")
+                    elif looked_up == "not_in_text":
+                        local_llm.last_passed = True     # the article doesn't say: no guessing
+                        if relay.ENABLED:
+                            say(encyclopedia.NOT_IN_TEXT)
+                        else:
+                            tier, reply = "encyclopedia", encyclopedia.NOT_IN_TEXT
+                if looked_up == "none" and not (relay.ENABLED and fact_check.skip_local(prompt)):
                     if TIER_LINES and local_llm.will_try(prompt):
                         # the Pi model takes a few seconds; the bigger brain is on another computer
                         say(pick(REMOTE_THINKING_LINES if local_llm.remote_suits(prompt)
@@ -1108,7 +1124,7 @@ def answer(prompt: str, cloud_ok: bool = False, local_guess: Optional[str] = Non
                 if reply is None and local_llm.last_passed and honesty.say_point_now():
                     say(honesty.POINT_LINE)      # once a day, out loud
                     face.state("thinking")
-                if reply is not None and not fact_check.keep_local(prompt, reply):
+                if tier != "encyclopedia" and reply is not None and not fact_check.keep_local(prompt, reply):
                     # a fact the little model could stretch ("bats are super duper good at
                     # seeing"): ask the relay, keep this only as a careful fallback
                     print("(fact check: passing the Pi's answer up to be sure)", flush=True)

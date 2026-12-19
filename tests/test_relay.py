@@ -107,7 +107,7 @@ def test_voice_node_runs_without_a_token():
     assert "raise RuntimeError(\"CHATTY_TOKEN" not in src
     # cloud off: the Pi model is always tried, the answer stays on the Pi, and the
     # cloud-off line comes before the privacy question and the "Should I ask the cloud?" offer
-    assert "if not (relay.ENABLED and fact_check.skip_local(prompt)):" in src
+    assert "not (relay.ENABLED and fact_check.skip_local(prompt)):" in src
     i = src.index("if reply is None and not relay.ENABLED:")
     assert i < src.index("private = privacy.needs_asking(relay_text)")
     assert i < src.index("ask_cloud(prompt, local_guess)   # the relay costs money")
