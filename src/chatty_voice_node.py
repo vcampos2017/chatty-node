@@ -58,6 +58,7 @@ import chat_memory  # the last few exchanges, so "please" and "what about tomorr
 import homecoming  # "Welcome home, Vincent!" when his phone is back on the home WiFi (off until set up)
 import thanksgiving  # Thanksgiving: her hat, a thank-you to each node, her harvest waltz, a gratitude jar
 import sleuth  # detective Chatty: her deerstalker cap on, recording the room at a set time (CHATTY_SLEUTH)
+import pluto  # "Pluto is a planet!" gets a playful "Well, actually..."; Pluto's days in February
 import seasons  # the first day of summer (shades, the money breeze, her shuffle) and spring / fall / winter
 from words import (  # her name, filler, yes/no/thanks and tidy speech (src/words.py)
     WAKE_VARIANTS, FILLER_WORDS, NAME_AFTER, YES_WORDS, THANKS_PHRASES, JUST_NO, CONFIRM_NOISE,
@@ -652,6 +653,7 @@ feast = thanksgiving.Feast(mesh=node_net, home=anyone_home)
 
 # a season's first day (the solstices and equinoxes, worked out on the Pi): summer is a party
 season_day = seasons.SeasonDay(home=anyone_home, send=face.send)
+pluto_day = pluto.PlutoDay(home=anyone_home)   # Feb 4 (Clyde Tombaugh's birthday) and Feb 18 (Pluto found)
 
 # the things she says on her own, asked in this order each round (first one wins)
 extras = announcements.Lineup([
@@ -659,6 +661,7 @@ extras = announcements.Lineup([
     announcements.Announcer("bedtime", "Bedtime", winddown.due, after="tuck_in", hat=True),
     announcements.Announcer("thanksgiving", "Thanksgiving", feast.due, after="thanksgiving"),
     announcements.Announcer("season", "Season", season_day.due, after="season"),
+    announcements.Announcer("pluto", "Pluto day", pluto_day.due),
     announcements.Announcer("rain_ahead", "Rain watch", rain_ahead.due, hat=True),
     announcements.Announcer("forecast", "Forecast desk", desk.due, hat=True),
     announcements.Announcer("watering_tip", "Watering tip", water_tip.due, hat=True),
@@ -1586,6 +1589,18 @@ def season_command(prompt: str, kind: str, season: str):
     go_to_sleep()
 
 
+def pluto_command(prompt: str, kind: str):
+    """'Pluto is a planet!' -> 'Well, actually...' (raised brow, finger up, the planet drifting by)."""
+    reply, mood = pluto.reply_for(kind)
+    log_turn(f"command:pluto_{kind}", prompt, reply)
+    chat.add(prompt, reply)
+    if mood == "actually_talk":
+        face.state("actually")
+        time.sleep(1.2)          # the eyebrow goes up before the lesson
+    say(reply, mood)
+    go_to_sleep()
+
+
 def thanksgiving_command(prompt: str, kind: str, value: str):
     """'I'm thankful for pie', 'what am I thankful for?', 'happy Thanksgiving', 'give thanks'..."""
     if kind == "toast":
@@ -1871,6 +1886,10 @@ def handle_command(text: str, ran_long: bool = False):
     thanks_ask = thanksgiving.asked(prompt)
     if thanks_ask:
         thanksgiving_command(prompt, *thanks_ask)
+        return
+    pluto_ask = pluto.asked(prompt)
+    if pluto_ask:
+        pluto_command(prompt, pluto_ask)
         return
     phone_ask = telephone.asked(prompt, last_at=phone_game.last_at)    # before the piano's "play ..."
     if phone_ask:
