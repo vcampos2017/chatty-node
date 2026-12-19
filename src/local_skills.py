@@ -14,6 +14,7 @@ from typing import Callable, Optional
 
 import constitution  # her five laws come first
 import honesty  # "what's your honesty score?"
+import pluto  # "Pluto is a planet!" -> "Well, actually..." (door and quiet panel questions too)
 
 # ----------------------------
 # helpers
@@ -287,6 +288,10 @@ def handle(text: str) -> Optional[str]:
     score = honesty.handle(text)
     if score:
         return score
+    # Pluto before the "why ... / tell me about" bail-out below: it's her own lesson, not a model's
+    planet = pluto.answer(text)
+    if planet:
+        return planet
     t = re.sub(r"[^a-z0-9\s]", "", (text or "").lower())
     # Longer, open-ended requests ("tell me about the history of weather
     # forecasting") are better answered by the AI.

@@ -233,6 +233,13 @@ sudo systemctl restart chatty-voice
   solstice?", "what is an equinox?", "why the sunglasses?", "Chatty Bucks", "order ice cream", "favorite ice cream?". Face message `season:<season>` (that
   look for 4 min) / `season:bills`. CHATTY_SEASONS=0 off, CHATTY_FORCE_SEASON=summer to test. Preview:
   `python3 scripts/preview_seasons.py [dir]`.
+- `pluto.py` (2026-12-19, Vincent asked; inspired by TV astrophysicists, no one's name or catchphrases): "Pluto is a
+  planet!" / "bring back Pluto" gets the `actually` face and a "Well, actually..." about the IAU's 2006 vote (orbits the
+  Sun, round, cleared its neighborhood; Pluto fails the third, Eris started it; some scientists still disagree). Also
+  "why isn't Pluto a planet?", "Pluto is a dwarf planet" (she agrees), Pluto facts, "how many planets?", "who was Clyde
+  Tombaugh?". All local (voice command before the piano, plus local_skills for door / panel). Pluto's days: Feb 4
+  (Tombaugh born 1906) and Feb 18 (Pluto found 1930) she says a line once (Announcer "pluto", CHATTY_PLUTO_TIME 10:00 +
+  _WINDOW 600 min, daytime, free, nobody home = notice), pluto.json. CHATTY_PLUTO=0 off. Try: `python3 src/pluto.py "..."`.
 - `morning_briefing.py`: the morning briefing, once a day at CHATTY_MORNING_TIME (default 7:30,
   never before night mode ends, never after noon, only while she's free; shares
   morning_weather.py's once-a-day counter). "Good morning! It's Sunday, November 8th." + the
