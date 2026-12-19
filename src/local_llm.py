@@ -42,6 +42,7 @@ from typing import Deque, Dict, List, Optional, Tuple
 import requests
 
 import constitution
+import honesty
 import privacy
 
 ENABLED = os.getenv("CHATTY_LOCAL_LLM", "1") != "0"
@@ -82,6 +83,7 @@ REMOTE_KEEP_ALIVE = os.getenv("CHATTY_REMOTE_KEEP_ALIVE", "24h").strip() or "24h
 REMOTE_MAX_WORDS = 30
 _remote_down_until = 0.0
 last_model: Optional[str] = None   # which model gave the last answer ("remote:qwen2.5:3b")
+last_passed = False   # the last question got an honest "I don't know" (ESCALATE) from a model
 
 
 def keep_alive_for(model: str) -> str:
@@ -111,13 +113,16 @@ def will_try(prompt: str) -> bool:
     """True when a model (remote or on the Pi) will think about this question."""
     return ENABLED and (remote_suits(prompt) or not should_skip(prompt))
 
+# honesty.py: an honest "I don't know" earns a point, a wrong guess costs two (answer at 75%+)
+_SCORING = ("\n" + honesty.PROMPT_LINE) if honesty.ENABLED else ""
+
 # Kept short on purpose: a Pi reads prompts at only ~10 tokens/second.
 SYSTEM = """You are Chatty, a friendly, playful home voice assistant. Reply in one or two short sentences.
 Answer only small talk, jokes, or simple well-known facts you are sure of. Never exaggerate.
 Use the earlier lines to understand short follow-ups like "please", "yes" or "what about it?".
 Stay on the user's topic. Don't ask them questions back.
 For anything else, or anything recent, reply only: ESCALATE
-""" + constitution.HONESTY_PROMPT + "\n" + constitution.PROMPT_LINES
+""" + constitution.HONESTY_PROMPT + "\n" + constitution.PROMPT_LINES + _SCORING
 
 # The bigger brain can take a little more: short explanations and how-to's too.
 REMOTE_SYSTEM = """You are Chatty, a friendly, playful home voice assistant. Reply in one to three short sentences, for speaking aloud.
@@ -125,7 +130,7 @@ Answer small talk, jokes, general knowledge, and short explanations or how-to's 
 Use the earlier lines to understand short follow-ups like "please", "yes" or "what about it?".
 Stay on the user's topic. Don't ask them questions back.
 For anything you are unsure of, or anything recent or happening today, reply only: ESCALATE
-""" + constitution.HONESTY_PROMPT + "\n" + constitution.PROMPT_LINES
+""" + constitution.HONESTY_PROMPT + "\n" + constitution.PROMPT_LINES + _SCORING
 
 # Questions that obviously need fresh information or a stronger model go straight up.
 # The "fresh news" words count only in a question: "I'm not at home right now" is small
@@ -225,9 +230,10 @@ def ask(prompt: str, session_id: str = "default",
     """Answer locally, or return None to escalate. `history` is the recent conversation
     (chat_memory.py, from every tier); without it, this module's own per-session memory
     of its own answers is used (the message door)."""
-    global last_confidence, last_model, _remote_down_until
+    global last_confidence, last_model, last_passed, _remote_down_until
     last_confidence = None
     last_model = None
+    last_passed = False
     if not ENABLED:
         return None
     past = list(history if history is not None else _history.get(session_id, []))
@@ -278,11 +284,15 @@ def _ask_pi(past: List[dict], prompt: str, started: float):
 
 def _finish(prompt: str, session_id: str, history: Optional[List[dict]], reply: str,
             model: str, started: float) -> Optional[str]:
-    global last_model
+    global last_model, last_passed
     took = time.time() - started
     low = reply.lower()
     if not reply or any(h in low for h in HEDGES):
         print(f"(local model passed it up after {took:.1f}s)", flush=True)
+        if reply and ASKING.search(prompt.lower().strip()):
+            # an honest "I don't know" instead of a guess: a point on her honesty score
+            last_passed = True
+            honesty.record("pass", model)
         return None
 
     # trim to at most two sentences for speaking (three from the bigger brain)
