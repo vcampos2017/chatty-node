@@ -44,7 +44,7 @@ def test_record_counts_and_saves():
     assert s.record("nonsense") == 0
     assert s.points() == 1
     again, _ = _score(path=path)
-    assert again.totals() == {"pass": 1, "right": 1, "caught": 1, "unsure": 0}
+    assert again.totals() == {"pass": 1, "lookup": 0, "right": 1, "caught": 1, "unsure": 0}
     day = again.days[honesty.day_key(NOON)]
     assert day["pass:pi"] == 1 and day["right:bigger"] == 1
     assert oct(os.stat(path).st_mode & 0o777) == "0o600"
@@ -55,7 +55,7 @@ def test_week_window_and_old_days_dropped():
     s.record("pass")
     clock["t"] = NOON + 8 * DAY
     s.record("right")
-    assert s.totals() == {"pass": 0, "right": 1, "caught": 0, "unsure": 0}
+    assert s.totals() == {"pass": 0, "lookup": 0, "right": 1, "caught": 0, "unsure": 0}
     clock["t"] = NOON + 100 * DAY
     s.record("pass")
     assert honesty.day_key(NOON) not in s.days     # kept 90 days only

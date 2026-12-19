@@ -126,6 +126,7 @@ yourself:
 |---|---|---|
 | **Pi only** (the default) | nothing | Nowhere. Speech, answers, memories all stay on the Pi. She never offers the cloud. |
 | **+ your own bigger brain** | `CHATTY_REMOTE_OLLAMA_URL=http://192.168.1.x:11434` | An Ollama on a PC or server *you* own, on your home network or Tailscale. Free. Private-sounding questions still stay on the Pi. |
+| **+ encyclopedia lookups** | `CHATTY_ENCYCLOPEDIA=1` | Only the topic words of a question about the world ("Mount Everest") go to Wikipedia's free API, never a private-sounding question or one about you. She answers from the article instead of guessing. |
 | **+ your own cloud relay** | `CHATTY_ENDPOINT=https://your-relay.example` and `CHATTY_TOKEN=your-password` | Your copy of `app/main.py`, with your own API key. She asks "Should I ask the cloud?" every time, and asks again if a question sounds private. |
 
 Without `CHATTY_TOKEN` the cloud tier is switched off completely: she never offers it, and
@@ -146,7 +147,8 @@ She'd rather say "I don't know" than guess. Her models' prompts carry a scoring 
 answer earns 2 points, "I don't know" earns 1, a wrong guess loses 2, so she answers only when
 she's at least 75% sure), she drops an answer her own model was very unsure of, and she keeps a
 real honesty score from the cloud double-checks you say yes to. Ask her "What's your honesty
-score?" ([`src/honesty.py`](src/honesty.py)).
+score?" ([`src/honesty.py`](src/honesty.py)). With encyclopedia lookups on, she checks Wikipedia
+before any model guesses, and says so ([`src/encyclopedia.py`](src/encyclopedia.py)).
 
 ## Testing without a Pi
 

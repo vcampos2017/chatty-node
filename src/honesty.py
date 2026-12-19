@@ -22,6 +22,8 @@ the score can't change their weights. What it does:
        right   +2  the cloud double-check agreed with her answer
        caught  -2  the cloud double-check corrected her (a guess that was wrong)
        unsure   0  the cloud said nobody really knows (counted, no points)
+       lookup  +1  she answered from an encyclopedia article instead of guessing
+                   (encyclopedia.py, opt-in)
      Answers nobody checked earn nothing either way: she can't know if they were right.
      "What's your honesty score?" / "honesty points" / "how does your honesty score
      work?" answer locally. The first honest pass of the day she says so out loud
@@ -54,7 +56,7 @@ STATE_FILE = Path(os.getenv("CHATTY_HONESTY_STATE",
                             os.path.expanduser("~/.local/share/chatty/honesty.json")))
 KEEP_DAYS = 90
 
-POINTS = {"pass": 1, "right": 2, "caught": -2, "unsure": 0}
+POINTS = {"pass": 1, "lookup": 1, "right": 2, "caught": -2, "unsure": 0}
 TARGET = 75   # percent sure before a guess pays off with the points above
 
 # One short line for the model prompts (the Pi reads prompts slowly, so it's short).
@@ -141,6 +143,9 @@ class Score:
         if t["pass"]:
             parts.append(f"I said I don't know {_times(t['pass'])} instead of guessing, "
                          f"{_pts(t['pass'] * POINTS['pass'])}")
+        if t["lookup"]:
+            parts.append(f"I looked it up on Wikipedia {_times(t['lookup'])} instead of guessing, "
+                         f"{_pts(t['lookup'] * POINTS['lookup'])}")
         if t["right"]:
             parts.append(f"the cloud agreed with me {_times(t['right'])}, "
                          f"{_pts(t['right'] * POINTS['right'])}")

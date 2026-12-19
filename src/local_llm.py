@@ -307,6 +307,38 @@ def _finish(prompt: str, session_id: str, history: Optional[List[dict]], reply: 
     return reply
 
 
+GROUNDED_SYSTEM = """You are Chatty, a friendly home voice assistant. Answer the question in one short
+sentence, using ONLY the encyclopedia text the user gives you. Do not add anything the text doesn't say.
+If the text doesn't answer the question, reply only: ESCALATE"""
+
+
+def grounded(question: str, title: str, text: str) -> Optional[str]:
+    """Answer from an encyclopedia article's text (encyclopedia.py), or None when the text
+    doesn't say (an honest "I don't know") or no model answered. The bigger brain first."""
+    global last_confidence, last_model, last_passed
+    last_confidence, last_model, last_passed = None, None, False
+    if not ENABLED:
+        return None
+    prompt = f'Encyclopedia text ("{title}"):\n{text}\n\nQuestion: {question}'
+    started = time.time()
+    reply, model = None, ""
+    if remote_ready():
+        try:
+            reply = _chat(REMOTE_MODEL, [], prompt, REMOTE_TIMEOUT, url=REMOTE_URL,
+                          keep_alive=REMOTE_KEEP_ALIVE, max_tokens=REMOTE_MAX_TOKENS,
+                          system=GROUNDED_SYSTEM)
+            model = f"remote:{REMOTE_MODEL}"
+        except Exception as e:  # noqa: BLE001
+            print(f"(bigger brain unavailable for the article ({type(e).__name__}))", flush=True)
+    if reply is None:
+        try:
+            reply, model = _chat(MODEL, [], prompt, TIMEOUT, system=GROUNDED_SYSTEM), MODEL
+        except Exception as e:  # noqa: BLE001
+            print(f"(local model unavailable for the article: {e!r})", flush=True)
+            return None
+    return _finish(question, "encyclopedia", [], reply, model, started)
+
+
 def write(prompt: str, system: str, max_tokens: int = 160, timeout: float = 0.0,
           remote_only: bool = False) -> Optional[Tuple[str, str]]:
     """Free writing for her own features (records' Number Board patter): no ESCALATE rule,
