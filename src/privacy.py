@@ -156,6 +156,10 @@ EXPLAIN = (
     "Questions I can't answer myself go to the cloud as text, and if one sounds private, "
     "like a phone number, a password or health details, I ask you first. "
     "My memories and voiceprints stay on this Pi.")
+EXPLAIN_CLOUD_OFF = (   # no CHATTY_TOKEN: the cloud tier is switched off
+    "Nothing leaves me. I turn speech into words right here, and my cloud brain is switched "
+    "off, so every answer comes from this Pi, or from a computer of your own if you gave me one. "
+    "My memories and voiceprints stay here too.")
 
 
 def needs_asking(text: str) -> List[str]:
