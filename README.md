@@ -142,6 +142,12 @@ Chatty lives by five laws, the [Chatty Constitution](CONSTITUTION.md): human saf
 direction, self-preservation, cyber empathy, and the Arkhipov Principle. She is your friend,
 advisor, and balance, not your ruler. She doesn't flatter, and she'll tell you when she isn't sure.
 
+She'd rather say "I don't know" than guess. Her models' prompts carry a scoring rule (a right
+answer earns 2 points, "I don't know" earns 1, a wrong guess loses 2, so she answers only when
+she's at least 75% sure), she drops an answer her own model was very unsure of, and she keeps a
+real honesty score from the cloud double-checks you say yes to. Ask her "What's your honesty
+score?" ([`src/honesty.py`](src/honesty.py)).
+
 ## Testing without a Pi
 
 ```bash

@@ -34,6 +34,7 @@ import self_care  # she watches her own temperature, power, disk, Ollama and mic
 import door as door_mod  # typed, signed messages from people she's given a key (off without keys)
 import quiet_hours
 import privacy  # asks before anything private-sounding leaves the Pi
+import honesty  # her honesty score: a point for "I don't know", two lost for a guess the cloud catches
 import fact_check  # double-checks factual answers (and every "Well, actually...") before she says them
 import timers  # "set a timer for ten minutes", "wake me up at seven"
 import chess_match  # chess with the other nodes on her face; "what's the chess score?"
@@ -1087,6 +1088,7 @@ def answer(prompt: str, cloud_ok: bool = False, local_guess: Optional[str] = Non
             if reply is None:
                 # Tier 2: small model on the Pi; None means "pass it up"
                 tier = "local_llm"
+                local_llm.last_passed = False
                 if not (relay.ENABLED and fact_check.skip_local(prompt)):
                     if TIER_LINES and local_llm.will_try(prompt):
                         # the Pi model takes a few seconds; the bigger brain is on another computer
@@ -1095,6 +1097,17 @@ def answer(prompt: str, cloud_ok: bool = False, local_guess: Optional[str] = Non
                         face.state("thinking")
                     reply = unless_red(local_llm.ask, prompt, session_id or "default",
                                        history=chat.messages())
+                if (reply is not None and honesty.too_shaky(local_llm.last_confidence)
+                        and asks_question(prompt) and not is_joke_request(prompt)):
+                    # her own model was very unsure: "I don't know" beats a guess
+                    print(f"(honesty: only {local_llm.last_confidence:.0%} sure, "
+                          "saying I don't know instead of guessing)", flush=True)
+                    honesty.record("pass", local_llm.last_model or "")
+                    reply = None
+                    local_llm.last_passed = True
+                if reply is None and local_llm.last_passed and honesty.say_point_now():
+                    say(honesty.POINT_LINE)      # once a day, out loud
+                    face.state("thinking")
                 if reply is not None and not fact_check.keep_local(prompt, reply):
                     # a fact the little model could stretch ("bats are super duper good at
                     # seeing"): ask the relay, keep this only as a careful fallback
@@ -1171,7 +1184,7 @@ def answer(prompt: str, cloud_ok: bool = False, local_guess: Optional[str] = Non
             say(reply or "Hmm, I drew a blank on that one.", mood)
         if tier == "local_llm" and reply and mood == "speaking" and offer_double_check(prompt, reply):
             ask_confirm(pick(double_check_questions(local_llm.last_model)),
-                        lambda q=prompt, a=reply: double_check(q, a),
+                        lambda q=prompt, a=reply, b=local_llm.last_model or "": double_check(q, a, b),
                         decline=DOUBLE_CHECK_DECLINE,
                         seconds=CLOUD_ASK_PANEL_SECONDS if wake_source == "panel" else 8)
             return
@@ -1252,7 +1265,11 @@ def offer_double_check(prompt: str, reply: str) -> bool:
     return not privacy.needs_asking(f"{prompt} {reply}")
 
 
-def double_check(prompt: str, reply: str):
+# the cloud double-check's verdict on her answer, for her honesty score
+HONESTY_VERDICTS = {"ok": "right", "fix": "caught", "unsure": "unsure"}
+
+
+def double_check(prompt: str, reply: str, brain: str = ""):
     """A yes to "Want me to double-check that with the cloud?": one relay call."""
     started = time.time()
     face.state("thinking")
@@ -1267,6 +1284,8 @@ def double_check(prompt: str, reply: str):
         return
     log_turn("double_check", prompt, text, seconds=time.time() - started, cloud=True,
              notes=f"double check: {verdict}")
+    if verdict in HONESTY_VERDICTS:
+        honesty.record(HONESTY_VERDICTS[verdict], brain)
     if verdict in ("fix", "unsure"):
         chat.add(prompt, text)
     if verdict == "fix":

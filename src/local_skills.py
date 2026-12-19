@@ -13,6 +13,7 @@ from datetime import datetime, timedelta
 from typing import Callable, Optional
 
 import constitution  # her five laws come first
+import honesty  # "what's your honesty score?"
 
 # ----------------------------
 # helpers
@@ -282,6 +283,10 @@ def handle(text: str) -> Optional[str]:
     law = constitution.handle(text)
     if law:
         return law
+    # "what's your honesty score?", "how does your honesty score work?" (honesty.py)
+    score = honesty.handle(text)
+    if score:
+        return score
     t = re.sub(r"[^a-z0-9\s]", "", (text or "").lower())
     # Longer, open-ended requests ("tell me about the history of weather
     # forecasting") are better answered by the AI.
