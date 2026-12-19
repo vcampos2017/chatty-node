@@ -123,8 +123,10 @@ def resample_pcm16_mono(pcm16: bytes, in_rate: int, out_rate: int) -> bytes:
 # Config / secrets  (the settings file is loaded at the very top of this file)
 # ----------------------------
 
-if not relay.TOKEN:
-    raise RuntimeError("CHATTY_TOKEN not found in /etc/chatty/secrets.env")
+if not relay.ENABLED:
+    # no relay password: she still works, all on the Pi, and never offers the cloud
+    print("No CHATTY_TOKEN in /etc/chatty/secrets.env: the cloud is off, answering on the Pi only.",
+          flush=True)
 
 MODEL_PATH = os.getenv(
     "CHATTY_VOSK_MODEL", "/home/pi/vosk-model/vosk-model-small-en-us-0.15"
@@ -992,6 +994,12 @@ CLOUD_QUESTIONS = [
     "little. Say yes, or tap me.",
     "I'd need the cloud for that, and it costs a little. Want me to ask it? Say yes, or tap me.",
 ]
+# no CHATTY_TOKEN: the cloud is off, so a question too big for the Pi gets one of these
+CLOUD_OFF_LINES = [
+    "Hmm, that one's too big for me here on the Pi, and my cloud brain is switched off. "
+    "Maybe ask me a simpler way?",
+    "I don't know that one on my own, and I only answer here on the Pi. Try asking it another way?",
+]
 
 
 def ask_cloud(prompt: str, local_guess: Optional[str] = None):
@@ -1079,7 +1087,7 @@ def answer(prompt: str, cloud_ok: bool = False, local_guess: Optional[str] = Non
             if reply is None:
                 # Tier 2: small model on the Pi; None means "pass it up"
                 tier = "local_llm"
-                if not fact_check.skip_local(prompt):
+                if not (relay.ENABLED and fact_check.skip_local(prompt)):
                     if TIER_LINES and local_llm.will_try(prompt):
                         # the Pi model takes a few seconds; the bigger brain is on another computer
                         say(pick(REMOTE_THINKING_LINES if local_llm.remote_suits(prompt)
@@ -1096,6 +1104,12 @@ def answer(prompt: str, cloud_ok: bool = False, local_guess: Optional[str] = Non
             # "I painted the fence today": a friendly word, not a cloud offer
             tier, reply = "small_talk", small_talk.listening_line()
             print("(chit-chat the Pi model passed on; answered kindly, no cloud)", flush=True)
+        if reply is None and not relay.ENABLED:
+            # no CHATTY_TOKEN: the cloud is off, so she stays on the Pi (no offer, no privacy question)
+            tier = "local_llm" if local_guess else "cloud_off"
+            reply = fact_check.hedge(local_guess) if local_guess else pick(CLOUD_OFF_LINES)
+            checked = "failed" if local_guess else checked   # already said as a guess
+            print("(cloud is off: answered on the Pi only)", flush=True)
         if reply is None:
             # Tier 3+: the relay (Claude Haiku in the cloud). Private-sounding? Ask first.
             tier = "relay"
@@ -1148,7 +1162,7 @@ def answer(prompt: str, cloud_ok: bool = False, local_guess: Optional[str] = Non
             mood, reply = "actually_talk", corrected
             face.state("actually")   # brow up, finger up... then she says it
             time.sleep(1.0)
-        if tier == "local_llm" and reply and not_sure() and asks_question(prompt):
+        if tier == "local_llm" and reply and checked != "failed" and not_sure() and asks_question(prompt):
             reply = unsure_words(reply)     # a shaky guess is said as one, never as a fact
         chat.add(prompt, reply)
         if tier == "skill" and mood == "speaking" and reply and local_skills.weather_asked(prompt):
@@ -1226,7 +1240,7 @@ def offer_double_check(prompt: str, reply: str) -> bool:
     """A fact the Pi model answered (not chat, jokes or a hedge): offer the cloud's second
     opinion; also any shaky answer (not_sure) that isn't about her (the cloud can't know her
     Pi either). Never for anything private-sounding: that stays on the Pi."""
-    if not DOUBLE_CHECK or reply.startswith("I can't double-check"):
+    if not DOUBLE_CHECK or not relay.ENABLED or reply.startswith("I can't double-check"):
         return False
     shaky = not_sure() and not ABOUT_HER.search(prompt)
     if not (fact_check.is_factual(prompt) or shaky):
@@ -1330,7 +1344,8 @@ def answer_door(m: dict):
         a = door_answer.work_out(
             m, local_skills.handle,
             lambda prompt, sid: unless_red(local_llm.ask, prompt, sid),
-            lambda t, sid, **kw: unless_red(post_chat, t, sid, **kw))
+            lambda t, sid, **kw: unless_red(post_chat, t, sid, **kw),
+            cloud=door_mod.CLOUD and relay.ENABLED)
     except RedCutIn:
         print("Message door: answer dropped for Red Alert", flush=True)
         log_turn("door", text, notes=f"from {m['from']} (dropped for Red Alert)")
@@ -2057,7 +2072,7 @@ def handle_command(text: str, ran_long: bool = False):
     if re.search(r"\b(what do you (send|share) (to|with) the (cloud|internet)|privacy check|"
                  r"what leaves (you|the pi)|how private are you|what do you send)\b", prompt):
         log_turn("command:privacy", prompt)
-        say(privacy.EXPLAIN)
+        say(privacy.EXPLAIN if relay.ENABLED else privacy.EXPLAIN_CLOUD_OFF)
         go_to_sleep()
         return
     if re.search(r"\b(how are you feeling|how do you feel|hows? (is )?your health|health check|"

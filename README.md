@@ -88,8 +88,6 @@ python3 -m venv --system-site-packages ~/chatty-venv
 **3. Settings** in `/etc/chatty/secrets.env` (made with `sudo nano`, kept out of git):
 
 ```bash
-CHATTY_TOKEN=pick-a-long-random-password
-CHATTY_ENDPOINT=http://localhost:8000          # your own relay (app/), optional
 CHATTY_VOSK_MODEL=/home/pi/vosk-model/vosk-model-small-en-us-0.15
 CHATTY_PIPER_BIN=/home/pi/piper/piper
 CHATTY_PIPER_MODEL=/home/pi/piper/voice.onnx
@@ -99,8 +97,7 @@ CHATTY_LAT=0.00                                 # your latitude, for NWS weather
 CHATTY_LON=0.00
 ```
 
-The cloud tier is optional: with no relay running she answers what she can on the Pi, and a
-"yes" to the cloud just can't get through. To run your own, see `app/main.py` (FastAPI + a Claude API key).
+That's all she needs. With no cloud settings, everything stays on the Pi (see below).
 
 **4. Start her**
 
@@ -120,9 +117,24 @@ Say **"Hey Chatty, what time is it?"**
 retained `{"state":"online","every":60}` to `chatty/nodes/<name>/status` joins the network.
 Every module lists its own settings at the top of its file.
 
+## Your data, your choice of brain
+
+You decide where her thinking happens. Each step up is optional, and you can host all of it
+yourself:
+
+| Setup | What to set | Where your questions go |
+|---|---|---|
+| **Pi only** (the default) | nothing | Nowhere. Speech, answers, memories all stay on the Pi. She never offers the cloud. |
+| **+ your own bigger brain** | `CHATTY_REMOTE_OLLAMA_URL=http://192.168.1.x:11434` | An Ollama on a PC or server *you* own, on your home network or Tailscale. Free. Private-sounding questions still stay on the Pi. |
+| **+ your own cloud relay** | `CHATTY_ENDPOINT=https://your-relay.example` and `CHATTY_TOKEN=your-password` | Your copy of `app/main.py`, with your own API key. She asks "Should I ask the cloud?" every time, and asks again if a question sounds private. |
+
+Without `CHATTY_TOKEN` the cloud tier is switched off completely: she never offers it, and
+the relay client refuses to send anything.
+
 ## Privacy and her five laws
 
-Everything stays on the Pi except a question you agreed to send to the cloud. Voice ID is off
+Everything stays on the Pi, or on computers you own, except a question you agreed to send to
+your cloud relay. Voice ID is off
 by default, logs can be paused by voice ("pause logging"), and a REC / PRIVATE indicator is always
 on screen.
 

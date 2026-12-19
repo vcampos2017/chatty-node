@@ -79,6 +79,43 @@ def test_voice_node_uses_relay_py():
     assert "requests.post(" not in src and "class OutOfCredits" not in src
 
 
+def test_no_token_means_no_cloud_and_nothing_sent():
+    import importlib
+    saved = os.environ.pop("CHATTY_TOKEN")
+    try:
+        for empty in (None, "", "   "):
+            if empty is not None:
+                os.environ["CHATTY_TOKEN"] = empty
+            off = importlib.reload(relay)
+            assert off.ENABLED is False
+            calls.clear()
+            try:
+                off.post_chat("are bats blind", "s1")
+                assert False, "should refuse"
+            except off.CloudOff:
+                pass
+            assert calls == []        # nothing left the Pi
+            os.environ.pop("CHATTY_TOKEN", None)
+    finally:
+        os.environ["CHATTY_TOKEN"] = saved
+        importlib.reload(relay)
+    assert relay.ENABLED is True
+
+
+def test_voice_node_runs_without_a_token():
+    src = open(os.path.join(os.path.dirname(__file__), "..", "src", "chatty_voice_node.py")).read()
+    assert "raise RuntimeError(\"CHATTY_TOKEN" not in src
+    # cloud off: the Pi model is always tried, the answer stays on the Pi, and the
+    # cloud-off line comes before the privacy question and the "Should I ask the cloud?" offer
+    assert "if not (relay.ENABLED and fact_check.skip_local(prompt)):" in src
+    i = src.index("if reply is None and not relay.ENABLED:")
+    assert i < src.index("private = privacy.needs_asking(relay_text)")
+    assert i < src.index("ask_cloud(prompt, local_guess)   # the relay costs money")
+    assert "if not DOUBLE_CHECK or not relay.ENABLED" in src
+    assert "cloud=door_mod.CLOUD and relay.ENABLED" in src
+    assert "privacy.EXPLAIN if relay.ENABLED else privacy.EXPLAIN_CLOUD_OFF" in src
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

@@ -129,6 +129,10 @@ sudo systemctl restart chatty-voice
   price, thinking off, prepaid credits with auto-reload off; no key = OpenAI gpt-4.1-mini as before; with the key
   nothing goes to OpenAI. The relay's old "/remember" notes were removed (each question was also sent to
   OpenAI embeddings to look them up); it keeps nothing on disk. CHATTY_RELAY_MODEL / _MAX_TOKENS (600)).
+  No CHATTY_TOKEN = cloud off (2026-12-19, Vincent: users host locally and keep control of their data):
+  `relay.ENABLED` False, she starts anyway, the Pi model is always tried, too-hard questions get a local
+  line (CLOUD_OFF_LINES) or the hedged Pi guess, no cloud offer / double-check / door relay, and
+  `post_chat` raises CloudOff. README's "Your data, your choice of brain" table explains the three setups.
 - Face activities when idle: tic-tac-toe (`games.py`), pondering (`pondering.py`
   + `nodes.py`: she asks the greenhouse/rain node and shows the answer), dreams
   while asleep (`dreams.py`, extra lines in `~/.local/share/chatty/dreams.txt`).
