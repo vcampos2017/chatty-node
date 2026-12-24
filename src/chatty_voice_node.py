@@ -544,7 +544,14 @@ def on_node_data(name, body, now=None):
     record_book.on_data(name, body, now)
 
 
-node_net = mesh.Mesh(on_data=on_node_data)
+def on_node_heartbeat(name, now=None):
+    # by the fire, her antenna lights up in the node's color when it checks in
+    sound = globals().get("fire_sound")      # made further down; retained heartbeats arrive first
+    if sound is not None and sound.visiting():
+        face.send(f"fireside:ping:{name}")
+
+
+node_net = mesh.Mesh(on_data=on_node_data, on_status=on_node_heartbeat)
 node_net.start()
 
 

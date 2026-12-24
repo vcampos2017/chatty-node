@@ -170,6 +170,37 @@ def test_sleigh_on_christmas_eve_stays_in_the_window():
     assert room.sleigh_at or room.next_sleigh > EVE
 
 
+def test_antenna_glows_when_a_node_checks_in():
+    face = _face()
+    face.set_fireside("ping:rain", now=EVE)          # not in the room: nothing happens
+    assert face.fireside is None
+    face.set_fireside("", now=EVE)
+    face.set_fireside("ping:rain", now=EVE + 1)
+    assert face.fireside.ping == ("rain", EVE + 1)
+    room = face.fireside
+    quiet = room._antenna_color(EVE + 10, (225, 240, 236))
+    lit = room._antenna_color(EVE + 1.1, (225, 240, 236))
+    assert lit != quiet
+    assert sum(lit) - sum(quiet) != 0 and lit[2] > lit[0]      # rain's blue shows
+    c = Canvas()
+    face.draw(c, EVE + 1.2)
+    assert c.pictures
+
+
+def test_she_is_in_the_armchair_with_tiny_on_her_lap():
+    room = fireside.Fireside(EVE, EVE + 600, random.Random(2))
+    p = fireside.Paint(bytearray(room._base_for(EVE)[0]))
+    class F:
+        state, color, open, blink, level = "idle", (225, 240, 236), 1.0, 0.0, 0.0
+        gaze = drift = (0, 0)
+    room._draw_chatty(p, EVE + 5, F())
+    hx, hy = fireside.HEAD_X, fireside.HEAD_Y
+    assert p.get(hx + 1, hy + 1) == fireside.SCREEN or p.get(hx + 2, hy + 2) == fireside.SCREEN
+    found = any(p.get(x, y) == fireside.CAT for x in range(fireside.BODY_X, fireside.BODY_X + 24)
+                for y in range(fireside.BODY_Y, fireside.BODY_Y + 10))
+    assert found, "Tiny is on her lap"
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
