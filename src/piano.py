@@ -57,6 +57,11 @@ import wave
 from fractions import Fraction
 from typing import Callable, Dict, List, Optional, Tuple
 
+try:
+    import speaker  # one speaker, taken in turns (the fireside sounds let go first)
+except ImportError:  # running from another folder
+    from . import speaker  # type: ignore
+
 ENABLED = os.getenv("CHATTY_PIANO", "1") != "0"
 VOLUME = max(0.0, min(1.0, float(os.getenv("CHATTY_PIANO_VOLUME", "0.35"))))
 MAX_SECONDS = float(os.getenv("CHATTY_PIANO_MAX_SECONDS", "150"))
@@ -564,6 +569,7 @@ def play_file(path: str, seconds: float, stop: Optional[Callable[[], bool]] = No
     stop() is checked ten times a second. The wav is deleted afterwards."""
     proc = None
     try:
+        speaker.before_play()
         proc = subprocess.Popen(["aplay", "-q", "-D", DEVICE, path],
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         if on_start:

@@ -41,6 +41,11 @@ import time
 import wave
 from typing import List, Optional, Tuple
 
+try:
+    import speaker  # one speaker, taken in turns (the fireside sounds let go first)
+except ImportError:  # running from another folder
+    from . import speaker  # type: ignore
+
 ENABLED = os.getenv("CHATTY_MORSE", "1") != "0"
 WPM = max(5.0, min(40.0, float(os.getenv("CHATTY_MORSE_WPM", "13"))))
 TONE = float(os.getenv("CHATTY_MORSE_TONE", "650"))
@@ -485,6 +490,7 @@ def play(code: str, wpm: float = None) -> bool:
     path = os.path.join(folder, f"chatty_morse_{os.getpid()}.wav")
     try:
         write_wav(code, path, wpm)
+        speaker.before_play()
         subprocess.run(["aplay", "-q", "-D", DEVICE, path], stdout=subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL, timeout=duration(code, wpm) + 5)
         return True

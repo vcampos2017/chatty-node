@@ -29,7 +29,9 @@ When bored on a winter evening (Nov-Feb, 5-10 PM) she sometimes goes there on he
 Voice (after words.normalize): "light the fire", "light the fireplace", "go sit by the fire",
 "let's sit by the fireplace", "cozy fire", "warm up by the fire", "fireplace room" ->
 she goes; "put out the fire", "leave the fire", "go back to your face" -> she comes back;
-"who are the stockings for?" -> she names them. CHATTY_FIRESIDE=0 turns it off.
+"who are the stockings for?" -> she names them. While she's there: "mute the music", "quiet please"
+-> silent for this visit; "play the music" / "sounds on" -> back (the sounds: fireside_sound.py).
+CHATTY_FIRESIDE=0 turns it off.
 CHATTY_FORCE_HOLIDAY=1 / 0 to test the decorations. Preview: python3 scripts/preview_fireside.py
 """
 from __future__ import annotations
@@ -69,17 +71,28 @@ OUT = re.compile(r"\b(put out|douse|stop|turn off|blow out|end|close) (the |your
                  r"|\bput the fire out\b|\b(leave|get up from|come back from|come away from) (the |your )?(fire|fireplace|room)\b"
                  r"|\bgo back to your face\b")
 STOCKINGS = re.compile(r"\b(who|whose|which).*\bstockings?\b|\bstockings? (are|is) for\b")
+HUSH = re.compile(r"\b(mute|silence|quiet|hush|turn off|stop|no more|no|without|turn down|kill|cut)\b.*"
+                  r"\b(the )?(music|carols?|sounds?|songs?|noise|crackl\w*|music box)\b"
+                  r"|\b(mute|hush)( it| that| the fire| the fireplace)?\b|\bquiet please\b|\bbe quiet\b|\btoo loud\b")
+SOUND_ON = re.compile(r"\b(turn on|play|start|unmute|bring back|turn up|put on)\b.*"
+                      r"\b(the )?(music|carols?|sounds?|songs?|music box|crackl\w*)\b"
+                      r"|\b(music|sounds?) (back )?on\b")
 NOT_FIRE = re.compile(r"\b(fired|youre fired|fire alarm|fire truck|fire department|fire station|wildfire|"
                       r"on fire|forest fire|house fire|fire emergency|ceasefire|fire extinguisher)\b")
 
 
-def asked(text: str) -> Optional[str]:
-    """'light' / 'out' / 'stockings', or None (not about her fireplace)."""
+def asked(text: str, visiting: bool = False) -> Optional[str]:
+    """'light' / 'out' / 'stockings', and while she's by the fire 'hush' / 'sound';
+    None = not about her fireplace."""
     if not ENABLED:
         return None
     t = (text or "").lower().strip()
     if not t or NOT_FIRE.search(t):
         return None
+    if visiting and SOUND_ON.search(t) and not re.search(r"\b(no|stop|mute|turn off|without)\b", t):
+        return "sound"
+    if visiting and HUSH.search(t):
+        return "hush"
     if STOCKINGS.search(t) and holiday():
         return "stockings"
     if OUT.search(t):
@@ -113,8 +126,16 @@ def stockings_line() -> str:
             + ". And the little black and white one is Tiny's, of course.")
 
 
+HUSH_LINES = ["Shh, okay. Just the quiet glow now.", "Sure, I'll keep it quiet. The fire doesn't mind."]
+SOUND_LINES = ["Okay, music box back on. Tiny approves.", "Sounds on! Crackle, tick, tock."]
+
+
 def reply_for(kind: str, now: Optional[float] = None, rng: Optional[random.Random] = None) -> str:
     rng = rng or random
+    if kind == "hush":
+        return rng.choice(HUSH_LINES)
+    if kind == "sound":
+        return rng.choice(SOUND_LINES)
     if kind == "stockings":
         return stockings_line()
     if kind == "out":

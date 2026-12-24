@@ -1,0 +1,16 @@
+# "Deck the Halls" (a Welsh New Year's tune, "Nos Galan", 16th century; English words 1862). Public domain.
+title: Deck the Halls
+by: traditional Welsh
+names: deck the halls, deck the hall, fa la la
+style: holiday
+about: It has the most fa la las of any song. I counted.
+tempo: 120
+time: 4/4
+right: G4:1.5 F4:0.5 E4:1 D4:1 | C4:1 D4:1 E4:1 C4:1 | D4:0.5 E4:0.5 F4:0.5 D4:0.5 E4:1.5 D4:0.5 | C4:1 B3:1 C4:2
+right: G4:1.5 F4:0.5 E4:1 D4:1 | C4:1 D4:1 E4:1 C4:1 | D4:0.5 E4:0.5 F4:0.5 D4:0.5 E4:1.5 D4:0.5 | C4:1 B3:1 C4:2
+right: D4:1.5 E4:0.5 F4:1 D4:1 | E4:1.5 F4:0.5 G4:1 D4:1 | E4:0.5 F#4:0.5 G4:1 A4:0.5 B4:0.5 C5:1 | B4:1 A4:1 G4:2
+right: G4:1.5 F4:0.5 E4:1 D4:1 | C4:1 D4:1 E4:1 C4:1 | A4:0.5 A4:0.5 A4:0.5 A4:0.5 G4:1.5 F4:0.5 | E4:1 D4:1 C4:2
+left:  C3:4 | C3:2 G2:2 | G2:2 C3:2 | G2:2 C3:2
+left:  C3:4 | C3:2 G2:2 | G2:2 C3:2 | G2:2 C3:2
+left:  G2:4 | C3:4 | C3:2 D3:2 | D3:2 G2:2
+left:  C3:4 | C3:2 G2:2 | F2:2 C3:2 | G2:2 C3:2

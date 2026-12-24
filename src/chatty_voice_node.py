@@ -59,6 +59,7 @@ import homecoming  # "Welcome home, Vincent!" when his phone is back on the home
 import thanksgiving  # Thanksgiving: her hat, a thank-you to each node, her harvest waltz, a gratitude jar
 import sleuth  # detective Chatty: her deerstalker cap on, recording the room at a set time (CHATTY_SLEUTH)
 import fireside  # "light the fire": she goes to sit in her armchair in a cozy pixel fireside room
+import fireside_sound  # ...with the fire crackling, the clock ticking and a music box (only when asked)
 import pluto  # "Pluto is a planet!" gets a playful "Well, actually..."; Pluto's days in February
 import seasons  # the first day of summer (shades, the money breeze, her shuffle) and spring / fall / winter
 from words import (  # her name, filler, yes/no/thanks and tidy speech (src/words.py)
@@ -733,6 +734,7 @@ def wake_phrase_confidence(words):
 
 
 notices = []            # things the face wants said out loud (e.g. "the plants are thirsty")
+fire_sound = fireside_sound.Ambience()   # the fireside room's sounds; lets go of the speaker for anything else
 
 
 def touch_event():
@@ -752,6 +754,8 @@ def touch_event():
             notices.append(msg[len("notify:"):].strip()[:300])
         elif msg.startswith("panel:"):
             panel.take(msg)
+        elif msg.startswith("fireside:"):               # she sat down by the fire, or left it
+            fire_sound.face_message(msg[len("fireside:"):])
         elif msg.startswith(red_alert.TEST_MESSAGE):     # a test from this Pi (red_alert.py --test)
             red_test_wanted = msg.endswith(":phone")
 
@@ -1606,6 +1610,10 @@ def fireside_command(prompt: str, kind: str):
     """'Light the fire' -> she goes to her armchair by the fireplace (and talks from there);
     'put out the fire' -> it burns down and she comes back; 'who are the stockings for?'."""
     reply = fireside.reply_for(kind)
+    if kind in ("hush", "sound"):
+        fire_sound.mute(kind == "hush")      # for the rest of this visit
+        if kind == "sound" and not fire_sound.sound:
+            fire_sound.sound = True          # she went on her own, and now you'd like to hear it
     log_turn(f"command:fireside_{kind}", prompt, reply)
     chat.add(prompt, reply)
     if kind == "light":
@@ -1902,7 +1910,7 @@ def handle_command(text: str, ran_long: bool = False):
     if thanks_ask:
         thanksgiving_command(prompt, *thanks_ask)
         return
-    fire_ask = fireside.asked(prompt)
+    fire_ask = fireside.asked(prompt, visiting=fire_sound.visiting())
     if fire_ask:
         fireside_command(prompt, fire_ask)
         return
@@ -2251,6 +2259,7 @@ while True:
     now = time.time()
 
     touch = touch_event()
+    fire_sound.tick(now, free=mode == "sleep" and not red.on)   # the fireside sounds, only while she waits
     panel.write(mode, panel_status())
     request = panel.next(mode)
     if request:
