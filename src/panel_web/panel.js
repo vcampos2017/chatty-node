@@ -133,6 +133,7 @@ const ACTIVITY = { "doodle:spiro": "She's drawing a spirograph.", "doodle:stars"
   "doodle:fern": "She's growing a Barnsley fern.", "doodle:snowflake": "She's drawing a Koch snowflake.",
   "doodle:tree": "She's growing a fractal tree.", "doodle:dragon": "She's folding the dragon curve.",
   trickster: "She's hosting Who's the Trickster? (the nodes are doing chores; one of them is pranking).",
+  fireside: "She's sitting in her armchair by the fire.",
   game: "A tic-tac-toe game is on her screen.", ponder: "She's wondering about another node." };
 
 function render(s) {

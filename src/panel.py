@@ -326,7 +326,7 @@ def to_voice(kind: str, text: str = "", voice_file: str = panel_link.STATUS_FILE
 
 
 FACE_THINGS = {"doodle", "doodle:spiro", "doodle:stars", "doodle:rain", "doodle:fractal", "doodle:mandel",
-               "imagine", "chess", "chess:lightning",
+               "imagine", "fireside", "fireside:off", "chess", "chess:lightning",
                "chess:rain", "chess:greenhouse", "chess:wordclock", "ponder", "play", "calm",
                "notices:clear", "nightred:on", "nightred:off", "nightred:auto",
                "trickster", "trickster:meeting", "trickster:vote:lightning",
