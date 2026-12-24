@@ -19,6 +19,7 @@ Listens on UDP 127.0.0.1:47474 for small text messages from the voice node:
     light:<0..1> | light:auto   (hold the screen at a brightness for a while, or back to automatic)
     bedtime        (the bedtime wind-down is done: night dimming until morning)
     nightred:on | nightred:off | nightred:auto   (the red night-vision glow; see night_red.py)
+    fireside[:minutes] | fireside:off   (her cozy fireside room; see fireside.py)
 
 Touchscreen: tap the face to wake Chatty (same as saying "Hey Chatty");
 press and hold for 2 seconds to say goodnight (Chatty rests until tapped).
@@ -51,6 +52,7 @@ import chess_link  # noqa: E402
 import chess_match  # noqa: E402
 import chess_mail  # noqa: E402
 import doodles  # noqa: E402
+import fireside  # noqa: E402
 import night_red  # noqa: E402
 import trickster  # noqa: E402
 from face_model import FaceModel  # noqa: E402
@@ -233,6 +235,8 @@ def read_messages(sock, face: FaceModel, dimmer=None, red=None):
                 face.add_thanks(value)
             elif key == "sleuth":     # "sleuth:420" / "sleuth:off": her deerstalker cap (deerstalker.py)
                 face.set_sleuth(value)
+            elif key == "fireside":   # "fireside", "fireside:30" / "fireside:off": her fireside room
+                face.set_fireside(value)
             elif key == "forecast":   # "forecast:90" / "forecast:off": her weather hat (forecast_hat.py)
                 face.set_forecast(value)
             elif key == "numbers":   # "numbers:slide|1|3|up|78|°F|label|line", "numbers:off" (number_board.py)
@@ -363,6 +367,8 @@ def main():
             save_snapshot(screen, face)
         if light.busy(target):
             clock.tick(FAST_FPS)             # a smooth fade
+        elif face.fireside_on(now):
+            clock.tick(fireside.FPS)         # the fire crackles at its own pace
         elif face.doodle and face.state == "idle":
             clock.tick(doodles.FPS)
         elif face.chess and face.state == "idle":

@@ -16,6 +16,7 @@ try:
     import deerstalker
     import doodles
     import dreams
+    import fireside
     import forecast_hat
     import number_board
     import quiet_hours
@@ -30,7 +31,7 @@ try:
     import telephone_line
     import trickster
 except ImportError:  # running from another folder
-    from . import chess_match, deerstalker, doodles, dreams, forecast_hat, games, number_board, imagine, morse, nodes, piano, pondering, quiet_hours, seasons, telephone_line, thanksgiving, trickster  # type: ignore
+    from . import chess_match, deerstalker, doodles, dreams, fireside, forecast_hat, games, number_board, imagine, morse, nodes, piano, pondering, quiet_hours, seasons, telephone_line, thanksgiving, trickster  # type: ignore
 import os
 
 # colors per state (eye/mouth color)
@@ -327,6 +328,7 @@ class FaceModel:
         self.forecast_until = 0.0  # her weather forecaster hat stays on until then (forecast_hat.py)
         self.numbers = None       # the Number Board over her head while she runs the numbers (number_board.py)
         self.phone = None         # the word game's party line across the top (telephone_line.py)
+        self.fireside = None      # her cozy fireside room, while she's sitting there (fireside.py)
 
         self.blink = 0.0          # 0 = no blink, 1 = fully closed
         self.next_blink = time.time() + self.rng.uniform(2, 5)
@@ -436,6 +438,29 @@ class FaceModel:
     def sleuth_on(self, now: float) -> bool:
         return (now < self.sleuth_until and self.state not in TINY_STATES + SNAPPED_STATES + IMAGINE_STATES
                 and not self.wig_on(now) and not self.red_on(now))
+
+    def set_fireside(self, value: str, now: float | None = None):
+        """'fireside' / 'fireside:30' (minutes): go sit by the fire; 'fireside:off': let it burn down."""
+        now = now or time.time()
+        until = fireside.parse_face_message(value, now)
+        if until is None or not fireside.ENABLED:
+            return
+        if (value or "").strip().lower() in ("off", "0"):
+            if self.fireside:
+                self.fireside.leave(now)
+            return
+        if self.fireside and self.fireside.alive(now) and not self.fireside.leaving:
+            self.fireside.until = until            # already there: just stay longer
+        else:
+            self.fireside = fireside.Fireside(now, until, self.rng)
+        self.doodle = self.game = self.ponder = self.mystery = None
+        if self.chess:
+            self._pause_chess(now)
+        self.last_activity = now
+
+    def fireside_on(self, now: float | None = None) -> bool:
+        now = now or time.time()
+        return self.fireside is not None and self.fireside.alive(now) and not self.red_on(now)
 
     def set_numbers(self, value: str, now: float | None = None):
         """'numbers:slide|1|3|up|78|°F|Greenhouse high|Warmest in 12 days', 'numbers:verdict|DRY', 'numbers:off'."""
@@ -859,6 +884,12 @@ class FaceModel:
             self.notices = []
             self.last_activity = now
             return True
+        if self.fireside_on(now) and self.state in QUIET_STATES and not self.fireside.leaving:
+            # a tap: she gets up from her armchair and comes back (without waking the voice)
+            self.fireside.leave(now)
+            self.last_activity = now
+            self.next_game_at = now + self.rng.uniform(120, 300)
+            return True
         if self.doodle and self.state == "idle":
             # a tap puts the pencils down (without waking the voice)
             self.doodle = None
@@ -893,11 +924,15 @@ class FaceModel:
         if self.chess:
             self._pause_chess(now)
         self.doodle = self.game = self.ponder = self.mystery = self.breeze = self.cone = None
+        if self.fireside:
+            self.fireside.leave(now)
         self.last_activity = now
         self.next_game_at = now + self.rng.uniform(120, 300)
 
     def activity(self) -> str:
         """What she's busy with on screen: '', 'doodle:<style>', 'chess:<node>', 'game', 'ponder'."""
+        if self.fireside_on():
+            return "fireside"
         if self.doodle:
             return f"doodle:{getattr(self.doodle, 'style', '')}"
         if self.chess:
@@ -948,6 +983,8 @@ class FaceModel:
             return True   # the mystery game (chatty_face runs it at trickster.FPS)
         if self.thunder or now - self.flash_at < 0.5:
             return True   # lightning flash and the Mississippi count
+        if self.fireside_on(now):
+            return True   # the fire crackles (chatty_face runs the room at fireside.FPS)
         if self.morse:
             return True   # the telegraph tape and the flashing eyes
         if self.piano:
@@ -979,15 +1016,20 @@ class FaceModel:
             # wide awake: no games, no dozing, no dreams, full brightness (see chatty_face)
             if self.chess:
                 self._pause_chess(now)
-            self.doodle = self.game = self.ponder = self.mystery = None
+            self.doodle = self.game = self.ponder = self.mystery = self.fireside = None
             if self.state in ("sleepy", "resting"):
                 self.state = "idle"
             self.last_activity = now
         if self.caption and CAPTION_MAX_AGE > 0 and now - self.caption_at > CAPTION_MAX_AGE:
             self.caption = ""
 
+        if self.fireside and not self.fireside.alive(now):
+            self.fireside = None
+            self.next_game_at = now + self.rng.uniform(300, 600)
         # bored? wonder about the other nodes, or play a game (she'd rather do that than doze)
-        if self.ponder:
+        if self.fireside:
+            pass          # she's sitting by the fire: no games, no pondering
+        elif self.ponder:
             self.ponder.update(now)
             if self.ponder.done:
                 self._finish_ponder(now)
@@ -1031,6 +1073,9 @@ class FaceModel:
                 self.chess_paused = paused = None     # too long ago; a fresh game next time
             if paused and now >= self.next_game_at:
                 self.start_chess(now=now)             # back to the unfinished game
+            elif (fireside.ENABLED and now >= self.next_game_at and fireside.cozy_evening(now)
+                  and self.rng.random() < fireside.SHARE):
+                self.set_fireside(str(fireside.IDLE_MINUTES), now)   # a winter evening by the fire
             elif CURIOUS and now >= self.next_ponder_at and nodes.enabled():
                 self.start_ponder(now=now)
             elif (trickster.ENABLED and now >= self.next_game_at
@@ -1371,6 +1416,10 @@ class FaceModel:
     def _draw_main(self, c, now):
         w, h = self.w, self.h
         c.fill(BACKGROUND)
+        if self.fireside_on(now):
+            self.fireside.draw(c, w, h, now, self)      # she's in her armchair by the fire
+            self._status(c, now)
+            return
         self._draw_drops(c, now)
 
         if self.ponder and self.state == "idle":
@@ -1705,7 +1754,9 @@ class FaceModel:
         """Status line + listening timer at the bottom, caption at the top."""
         w, h = self.w, self.h
         label, dots = STATUS.get(self.state, ("", False))
-        if self.dream_mix >= 0.5:
+        if self.fireside_on(now) and self.state == "idle":
+            label = self.fireside.status(now)
+        elif self.dream_mix >= 0.5 and not self.fireside_on(now):
             label = "Dreaming - tap to wake"
         elif self.ponder and self.state == "idle":
             label = self.ponder.status()

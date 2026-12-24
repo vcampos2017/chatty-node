@@ -58,6 +58,7 @@ import chat_memory  # the last few exchanges, so "please" and "what about tomorr
 import homecoming  # "Welcome home, Vincent!" when his phone is back on the home WiFi (off until set up)
 import thanksgiving  # Thanksgiving: her hat, a thank-you to each node, her harvest waltz, a gratitude jar
 import sleuth  # detective Chatty: her deerstalker cap on, recording the room at a set time (CHATTY_SLEUTH)
+import fireside  # "light the fire": she goes to sit in her armchair in a cozy pixel fireside room
 import pluto  # "Pluto is a planet!" gets a playful "Well, actually..."; Pluto's days in February
 import seasons  # the first day of summer (shades, the money breeze, her shuffle) and spring / fall / winter
 from words import (  # her name, filler, yes/no/thanks and tidy speech (src/words.py)
@@ -1601,6 +1602,20 @@ def pluto_command(prompt: str, kind: str):
     go_to_sleep()
 
 
+def fireside_command(prompt: str, kind: str):
+    """'Light the fire' -> she goes to her armchair by the fireplace (and talks from there);
+    'put out the fire' -> it burns down and she comes back; 'who are the stockings for?'."""
+    reply = fireside.reply_for(kind)
+    log_turn(f"command:fireside_{kind}", prompt, reply)
+    chat.add(prompt, reply)
+    if kind == "light":
+        face.send("fireside")            # in the room first, so she says it from her armchair
+    say(reply, "love_talk" if kind == "light" else "speaking")
+    if kind == "out":
+        face.send("fireside:off")
+    go_to_sleep()
+
+
 def thanksgiving_command(prompt: str, kind: str, value: str):
     """'I'm thankful for pie', 'what am I thankful for?', 'happy Thanksgiving', 'give thanks'..."""
     if kind == "toast":
@@ -1886,6 +1901,10 @@ def handle_command(text: str, ran_long: bool = False):
     thanks_ask = thanksgiving.asked(prompt)
     if thanks_ask:
         thanksgiving_command(prompt, *thanks_ask)
+        return
+    fire_ask = fireside.asked(prompt)
+    if fire_ask:
+        fireside_command(prompt, fire_ask)
         return
     pluto_ask = pluto.asked(prompt)
     if pluto_ask:
