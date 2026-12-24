@@ -439,24 +439,31 @@ class FaceModel:
         return (now < self.sleuth_until and self.state not in TINY_STATES + SNAPPED_STATES + IMAGINE_STATES
                 and not self.wig_on(now) and not self.red_on(now))
 
-    def set_fireside(self, value: str, now: float | None = None):
-        """'fireside' / 'fireside:30' (minutes): go sit by the fire; 'fireside:off': let it burn down."""
+    def set_fireside(self, value: str, now: float | None = None, asked: bool = True):
+        """'fireside' / 'fireside:30' (minutes): go sit by the fire; 'fireside:off': let it burn down.
+        asked=False: she went on her own (the room stays silent; see fireside_sound.py)."""
         now = now or time.time()
         until = fireside.parse_face_message(value, now)
         if until is None or not fireside.ENABLED:
             return
         if (value or "").strip().lower() in ("off", "0"):
-            if self.fireside:
-                self.fireside.leave(now)
+            self._leave_fireside(now)
             return
         if self.fireside and self.fireside.alive(now) and not self.fireside.leaving:
             self.fireside.until = until            # already there: just stay longer
         else:
             self.fireside = fireside.Fireside(now, until, self.rng)
+        # the voice node plays the room's sounds (fire, clock, music box) when someone asked
+        self.outbox.append(f"fireside:on:{until:.0f}:{'sound' if asked else 'quiet'}")
         self.doodle = self.game = self.ponder = self.mystery = None
         if self.chess:
             self._pause_chess(now)
         self.last_activity = now
+
+    def _leave_fireside(self, now: float) -> None:
+        if self.fireside and not self.fireside.leaving:
+            self.fireside.leave(now)
+            self.outbox.append("fireside:off")      # the sounds fade out with the fire
 
     def fireside_on(self, now: float | None = None) -> bool:
         now = now or time.time()
@@ -886,7 +893,7 @@ class FaceModel:
             return True
         if self.fireside_on(now) and self.state in QUIET_STATES and not self.fireside.leaving:
             # a tap: she gets up from her armchair and comes back (without waking the voice)
-            self.fireside.leave(now)
+            self._leave_fireside(now)
             self.last_activity = now
             self.next_game_at = now + self.rng.uniform(120, 300)
             return True
@@ -924,8 +931,7 @@ class FaceModel:
         if self.chess:
             self._pause_chess(now)
         self.doodle = self.game = self.ponder = self.mystery = self.breeze = self.cone = None
-        if self.fireside:
-            self.fireside.leave(now)
+        self._leave_fireside(now)
         self.last_activity = now
         self.next_game_at = now + self.rng.uniform(120, 300)
 
@@ -1016,6 +1022,8 @@ class FaceModel:
             # wide awake: no games, no dozing, no dreams, full brightness (see chatty_face)
             if self.chess:
                 self._pause_chess(now)
+            if self.fireside:
+                self.outbox.append("fireside:off")
             self.doodle = self.game = self.ponder = self.mystery = self.fireside = None
             if self.state in ("sleepy", "resting"):
                 self.state = "idle"
@@ -1025,6 +1033,7 @@ class FaceModel:
 
         if self.fireside and not self.fireside.alive(now):
             self.fireside = None
+            self.outbox.append("fireside:off")
             self.next_game_at = now + self.rng.uniform(300, 600)
         # bored? wonder about the other nodes, or play a game (she'd rather do that than doze)
         if self.fireside:
@@ -1075,7 +1084,7 @@ class FaceModel:
                 self.start_chess(now=now)             # back to the unfinished game
             elif (fireside.ENABLED and now >= self.next_game_at and fireside.cozy_evening(now)
                   and self.rng.random() < fireside.SHARE):
-                self.set_fireside(str(fireside.IDLE_MINUTES), now)   # a winter evening by the fire
+                self.set_fireside(str(fireside.IDLE_MINUTES), now, asked=False)   # a winter evening by the fire
             elif CURIOUS and now >= self.next_ponder_at and nodes.enabled():
                 self.start_ponder(now=now)
             elif (trickster.ENABLED and now >= self.next_game_at

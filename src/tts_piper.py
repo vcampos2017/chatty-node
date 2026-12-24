@@ -9,6 +9,7 @@ import wave
 from pathlib import Path
 from typing import Callable, List, Optional
 
+import speaker  # one speaker, taken in turns (the fireside sounds let go first)
 import heteronyms  # read / read, close / close... (CHATTY_HETERONYMS)
 
 PIPER_BIN = Path(os.getenv("CHATTY_PIPER_BIN", "/home/pi/chatty/voices/piper/piper"))
@@ -141,6 +142,7 @@ def play(wav_path: str, envelope: List[float], on_level: Optional[Callable[[floa
 def _play_once(wav_path: str, envelope: List[float],
                on_level: Optional[Callable[[float], None]]) -> Optional[str]:
     """One aplay run: None when it played, else aplay's error text."""
+    speaker.before_play()
     p = subprocess.Popen(["aplay", "-q", "-D", ALSA_DEVICE, wav_path],
                          stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     if on_level and envelope:

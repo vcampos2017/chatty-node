@@ -12,6 +12,11 @@ import wave
 
 import numpy as np
 
+try:
+    import speaker  # one speaker, taken in turns (the fireside sounds let go first)
+except ImportError:  # running from another folder
+    from . import speaker  # type: ignore
+
 ENABLED = os.getenv("CHATTY_SOUNDS", "1") != "0"
 DEVICE = os.getenv("CHATTY_ALSA_OUT", "plughw:CARD=PowerConf,DEV=0")
 VOLUME = float(os.getenv("CHATTY_SOUND_VOLUME", "0.25"))
@@ -42,6 +47,7 @@ def _play(name, notes):
             path = os.path.join(tempfile.gettempdir(), f"chatty_{name}.wav")
             _tone_wav(notes, path)
             _files[name] = path
+        speaker.before_play()
         subprocess.run(["aplay", "-q", "-D", DEVICE, _files[name]],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
     except Exception as e:
@@ -120,6 +126,7 @@ def red_alert():
             path = os.path.join(tempfile.gettempdir(), "chatty_red_alert.wav")
             _red_alert_wav(path)
             _files["red_alert"] = path
+        speaker.before_play()
         subprocess.run(["aplay", "-q", "-D", DEVICE, path],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=8)
     except Exception as e:
