@@ -417,10 +417,12 @@ class Mesh:
     Never raises: if MQTT isn't available Chatty just carries on without it."""
 
     def __init__(self, tracker: Optional[Tracker] = None, on_events=handle, clock=time.time,
-                 on_data: Optional[Callable[[str, dict, float], None]] = None):
+                 on_data: Optional[Callable[[str, dict, float], None]] = None,
+                 on_status: Optional[Callable[[str, float], None]] = None):
         self.tracker = tracker or Tracker(on_rest=node_rest.save)
         self.on_events = on_events
         self.on_data = on_data      # (node name, readings, now), e.g. sky.SkyWatch.on_data
+        self.on_status = on_status  # (node name, now) for each "online" heartbeat from another node
         self.clock = clock
         self.client = None
         self.connected = False
@@ -461,6 +463,13 @@ class Mesh:
                     self.on_data(where[0], body, now)
             except Exception as e:
                 print("Node network: reading hand-off failed:", repr(e), flush=True)
+        if self.on_status and where and where[1] == "status" and where[0] != SELF:
+            try:
+                body = json.loads(msg.payload.decode("utf-8", "ignore") or "{}")
+                if isinstance(body, dict) and str(body.get("state", "")).lower() == "online":
+                    self.on_status(where[0], now)
+            except Exception as e:
+                print("Node network: heartbeat hand-off failed:", repr(e), flush=True)
 
     def _hand_off(self, events):
         if events:

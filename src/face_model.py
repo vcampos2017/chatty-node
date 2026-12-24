@@ -443,6 +443,10 @@ class FaceModel:
         """'fireside' / 'fireside:30' (minutes): go sit by the fire; 'fireside:off': let it burn down.
         asked=False: she went on her own (the room stays silent; see fireside_sound.py)."""
         now = now or time.time()
+        if (value or "").strip().lower().startswith("ping:"):
+            if self.fireside and self.fireside.alive(now):   # a node checked in: her antenna glows
+                self.fireside.ping_from(value.strip()[5:], now)
+            return
         until = fireside.parse_face_message(value, now)
         if until is None or not fireside.ENABLED:
             return

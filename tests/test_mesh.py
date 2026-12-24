@@ -109,6 +109,20 @@ def test_own_heartbeat_and_junk_ignored():
     assert "chatty" not in t.nodes and t.nodes["rain"].online
 
 
+def test_heartbeats_are_handed_on():
+    seen = []
+    m = mesh.Mesh(tracker=_tracker(), on_events=lambda e: None, clock=lambda: T0,
+                  on_status=lambda name, now: seen.append(name))
+    class Msg:
+        def __init__(self, topic, payload):
+            self.topic, self.payload = topic, payload
+    m._on_message(None, None, Msg("chatty/nodes/rain/status", _status(ts=T0)))
+    m._on_message(None, None, Msg("chatty/nodes/chatty/status", _status(ts=T0)))     # her own
+    m._on_message(None, None, Msg("chatty/nodes/lightning/status", _status("offline")))
+    m._on_message(None, None, Msg("chatty/nodes/rain/data", b"{}"))
+    assert seen == ["rain"]
+
+
 def test_data_and_summary():
     t = _tracker()
     assert t.summary() == "No other nodes have checked in with me yet."

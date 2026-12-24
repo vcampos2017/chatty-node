@@ -229,7 +229,17 @@ CHAIR = (150, 38, 46)
 CHAIR_DK = (110, 26, 34)
 CHAIR_HI = (182, 60, 66)
 BEZEL = (44, 48, 60)
+BEZEL_HI = (70, 76, 92)
 SCREEN = (8, 10, 14)
+PUCK = (86, 90, 102)          # her body: shaped like her speakerphone
+PUCK_TOP = (128, 134, 148)
+GRILLE = (54, 57, 66)
+LED = (70, 170, 255)
+LIMB = (118, 124, 138)
+BOOT = (236, 196, 96)
+ANTENNA = (120, 126, 140)
+YARN = (196, 64, 92)
+YARN_HI = (236, 130, 160)
 SCARF = (214, 46, 56)
 MUG = (232, 232, 238)
 COCOA = (110, 62, 38)
@@ -331,9 +341,14 @@ CLOCK_CX, CLOCK_CY = 84, 19
 CANDLES = (58, 109)
 STOCKING_X = [55, 63, 71, 79, 87, 95, 103]
 CHAIR_X, CHAIR_Y = 6, 50
-CAT_X, CAT_Y = 76, 77
+YARN_X, YARN_Y = 92, 81
 TREE_CX, TREE_TOP, TREE_BOTTOM = 139, 8, 68
 WINDOW = (11, 11, 27, 30)    # x, y, w, h (the glass)
+HEAD_X, HEAD_Y, HEAD_W, HEAD_H = 16, 51, 18, 12     # her head (her own screen), in the armchair
+BODY_X, BODY_Y = 14, 65                             # her speakerphone-shaped body
+PING_SECONDS = 2.5
+NODE_COLORS = {"chatty": (232, 182, 64), "rain": (70, 132, 226), "greenhouse": (70, 172, 84),
+               "lightning": (255, 220, 80), "wordclock": (220, 220, 226), "matrix": (222, 70, 160)}
 
 
 def _in_arch(x, y) -> bool:
@@ -454,31 +469,17 @@ def build_room(holiday_on: bool, christmas: bool = False, seed: int = 7) -> byte
     p.rect(cx + 2, cy + 29, 34, 6, CHAIR)
     for lx in (cx + 3, cx + 33):
         p.rect(lx, cy + 36, 2, 3, WOOD_DK)
-    p.rect(cx + 33, cy + 10, 4, 4, MUG)                    # cocoa on the arm
-    p.rect(cx + 34, cy + 10, 2, 1, COCOA)
-    p.px(cx + 37, cy + 11, MUG)
-    p.px(cx + 37, cy + 12, MUG)
     p.ellipse(84, 82, 26, 5.5, RUG_EDGE)                   # a braided rug
     p.ellipse(84, 82, 24, 4.2, RUG)
     p.ellipse(84, 82, 17, 2.6, _mix(RUG, RUG_EDGE, 0.35))
     p.ellipse(84, 82, 12, 1.6, RUG)
-    # Tiny, curled up on the rug (the tail tip moves, drawn each frame)
-    tx, ty = CAT_X, CAT_Y
-    p.ellipse(tx + 7, ty + 3, 7, 3, CAT)
-    p.ellipse(tx + 1, ty + 2, 3.2, 2.8, CAT)               # head
-    p.px(tx - 1, ty - 1, CAT)
-    p.px(tx + 3, ty - 1, CAT)                              # ears
-    p.px(tx - 1, ty - 2, CAT)
-    p.px(tx + 3, ty - 2, CAT)
-    p.px(tx, ty + 3, CAT_WHITE)                            # white muzzle and chest
-    p.px(tx + 1, ty + 3, CAT_WHITE)
-    p.px(tx + 2, ty + 3, CAT_WHITE)
-    p.px(tx + 1, ty + 4, CAT_WHITE)
-    p.px(tx + 1, ty + 2, CAT_PINK)                         # a little nose
-    p.hline(tx - 1, tx, ty + 1, (90, 90, 96))              # sleepy eyes
-    p.hline(tx + 2, tx + 3, ty + 1, (90, 90, 96))
-    p.px(tx + 4, ty + 5, CAT_WHITE)                        # paws
-    p.px(tx + 6, ty + 5, CAT_WHITE)
+    # Tiny's ball of yarn on the rug (he's on Chatty's lap, drawn each frame)
+    yx, yy = YARN_X, YARN_Y
+    p.ellipse(yx, yy, 2.6, 2.4, YARN)
+    p.line(yx - 2, yy - 1, yx + 1, yy + 2, YARN_HI)
+    p.line(yx - 1, yy - 2, yx + 2, yy + 1, YARN_HI)
+    for k, (dx, dy) in enumerate(((-3, 2), (-4, 3), (-6, 3), (-7, 2), (-9, 2), (-10, 3))):
+        p.px(yx + dx, yy + dy, YARN)                       # a loose strand trailing off
     if holiday_on:
         _decorate(p, rng, christmas)
     else:
@@ -595,6 +596,8 @@ class Fireside:
         self.next_sleigh = now + self.rng.uniform(20, 60)
         self.sleigh_at = 0.0
         self.tail_at = now + 3.0
+        self.kick_at = now + 4.0
+        self.ping = None          # (node, when): a node just checked in; her antenna lights up
         for _ in range(30):       # start with a fire already going
             self._step_fire(1.0)
 
@@ -613,6 +616,10 @@ class Fireside:
         if left >= span:
             return 1.0
         return max(0.0, left / span)
+
+    def ping_from(self, node: str, now: float) -> None:
+        """A node's heartbeat came in (fireside:ping:<node>): her antenna glows its color."""
+        self.ping = ((node or "").strip().lower()[:20], now)
 
     def status(self, now: float) -> str:
         return "By the fire - tap to leave" if self.strength(now) > 0.2 else "The fire is burning down"
@@ -667,7 +674,6 @@ class Fireside:
         self._draw_clock(p, now)
         if self._base[0][0]:
             self._draw_tree(p, now)
-        self._draw_tail(p, now)
         self._draw_chatty(p, now, face)
         self.pic.version += 1
         scale = min(w / W, h / H)
@@ -781,37 +787,68 @@ class Fireside:
         if tw > 0.8:
             p.px(sx - 2, sy, star); p.px(sx + 2, sy, star); p.px(sx, sy - 2, star)
 
-    def _draw_tail(self, p: Paint, now: float):
-        tx, ty = CAT_X + 14, CAT_Y + 3
-        if now >= self.tail_at + 1.2:
-            self.tail_at = now + self.rng.uniform(3, 9)
-        up = 0 <= now - self.tail_at < 1.2 and math.sin((now - self.tail_at) * 8) > 0
-        p.px(tx, ty + 1, CAT)
-        p.px(tx + 1, ty + (0 if up else 1), CAT)
-        p.px(tx + 2, ty - (1 if up else 0), CAT)
-        p.px(tx + 2, ty - (2 if up else 1), CAT_WHITE if up else CAT)
-        # steam from the cocoa
-        for k in range(3):
-            y = (now * 3 + k * 2.5) % 7
-            p.px(CHAIR_X + 35 + round(math.sin(now * 2 + k + y) * 0.8), CHAIR_Y + 9 - round(y),
-                 _mix(STEAM, CHAIR, y / 7) if y > 4 else STEAM)
+    def _antenna_color(self, now: float, col):
+        """Soft glow in her own color; a node's color for a moment when it checks in."""
+        if self.ping and 0 <= now - self.ping[1] < PING_SECONDS:
+            k = 1 - (now - self.ping[1]) / PING_SECONDS
+            node_col = NODE_COLORS.get(self.ping[0], (255, 255, 255))
+            return _mix(_mix(col, WALL, 0.5), node_col, 0.4 + 0.6 * k)
+        return _mix(col, WALL, 0.2 + 0.15 * math.sin(now * 1.3))
 
     def _draw_chatty(self, p: Paint, now: float, face=None):
-        """Her: a little screen in the armchair with her own eyes, a scarf, and her mood."""
-        x0, y0 = CHAIR_X + 9, CHAIR_Y + 4          # the screen's top-left
-        sw, sh = 20, 18
-        p.rect(x0, y0, sw, sh, BEZEL)
-        p.rect(x0 + 1, y0 + 1, sw - 2, sh - 2, SCREEN)
-        p.rect(x0 + 8, y0 + sh, 4, 2, BEZEL)                 # her stand on the cushion
+        """Her, as a little robot: her own screen for a head (same eyes, same moods), a body like
+        her speakerphone, stubby arms holding her cocoa, boots dangling off the cushion, a glowing
+        antenna, her scarf, and Tiny curled up on her lap."""
         state = getattr(face, "state", "idle")
         col = tuple(getattr(face, "color", (225, 240, 236)))
         openness = getattr(face, "open", 1.0) * (1 - getattr(face, "blink", 0.0))
-        gx = round(max(-1, min(1, (getattr(face, "gaze", (0, 0))[0] + getattr(face, "drift", (0, 0))[0]))) * 1)
+        gaze = getattr(face, "gaze", (0, 0))[0] + getattr(face, "drift", (0, 0))[0]
+        gx = round(max(-1, min(1, gaze)))
         level = getattr(face, "level", 0.0)
         asleep = state in ("sleepy", "resting")
         love = state in ("love", "love_talk")
-        ey = y0 + 5
-        for ex in (x0 + 5 + gx, x0 + 12 + gx):
+        talking = state.endswith("_talk") or state == "speaking"
+        bob = 0 if asleep else round(0.5 + 0.5 * math.sin(now * 1.1))    # a little breathing bob
+        hx, hy = HEAD_X, HEAD_Y + bob
+
+        # her legs and boots, dangling off the front of the cushion; one kicks now and then
+        if now >= self.kick_at + 1.0:
+            self.kick_at = now + self.rng.uniform(4, 10)
+        kick = 0 <= now - self.kick_at < 1.0 and not asleep
+        for k, lx in enumerate((BODY_X + 7, BODY_X + 14)):
+            swing = round(math.sin((now - self.kick_at) * 9)) if kick and k == 1 else 0
+            for y in range(BODY_Y + 8, BODY_Y + 15):
+                p.px(lx + (swing if y > BODY_Y + 12 else 0), y, LIMB)
+            p.rect(lx - 1 + swing, BODY_Y + 15, 3, 2, BOOT)
+            p.px(lx + 2 + swing, BODY_Y + 16, BOOT)
+
+        # her body: a speakerphone puck, a blue light ring on top, a grille on the front
+        bx, by = BODY_X, BODY_Y + bob
+        p.ellipse(bx + 10.5, by + 1.5, 11, 2.5, PUCK_TOP)
+        p.rect(bx, by + 2, 22, 6, PUCK)
+        p.ellipse(bx + 10.5, by + 7.5, 11, 1.6, PUCK)
+        for x in range(bx + 2, bx + 20):
+            p.px(x, by + 2, LED if not talking or (x + int(now * 12)) % 4 else _mix(LED, (255, 255, 255), 0.6))
+        for y in (by + 4, by + 6):
+            for x in range(bx + 3 + (y % 2), bx + 19, 2):
+                p.px(x, y, GRILLE)
+
+        # the antenna, glowing at the tip
+        ax = hx + HEAD_W // 2
+        for y in range(hy - 4, hy):
+            p.px(ax, y, ANTENNA)
+        tip = self._antenna_color(now, col)
+        p.rect(ax - 1, hy - 6, 2, 2, tip)
+        if self.ping and 0 <= now - self.ping[1] < PING_SECONDS * 0.6:
+            for dx, dy in ((-2, -5), (1, -5), (-1, -7), (0, -7)):
+                p.px(ax + dx, hy + dy, _mix(tip, WALL, 0.5))
+
+        # her head: her own screen, with her own eyes and moods
+        p.rect(hx, hy, HEAD_W, HEAD_H, BEZEL)
+        p.hline(hx + 1, hx + HEAD_W - 2, hy, BEZEL_HI)
+        p.rect(hx + 1, hy + 1, HEAD_W - 2, HEAD_H - 2, SCREEN)
+        ey = hy + 3
+        for ex in (hx + 4 + gx, hx + HEAD_W - 7 + gx):
             if love:                                         # happy ^ ^ eyes
                 p.px(ex, ey + 2, col); p.px(ex + 1, ey + 1, col); p.px(ex + 2, ey + 2, col)
             elif asleep or openness < 0.25:
@@ -820,35 +857,72 @@ class Fireside:
                 tall = max(2, round(4 * min(1.1, openness)))
                 p.rect(ex, ey + 4 - tall, 3, tall, col)
                 p.px(ex + 1, ey + 4 - tall, _mix(col, (255, 255, 255), 0.6))   # a glint
-        my = y0 + 12
-        mx = x0 + sw // 2
-        talking = state.endswith("_talk") or state == "speaking"
+        my, mx = hy + 9, hx + HEAD_W // 2
         if talking and level > 0.08:
-            opening = 1 + round(level * 2)
-            p.rect(mx - 2, my, 5, opening, col)
+            p.rect(mx - 2, my - 1, 4, 1 + round(level * 1.6), col)
         elif state == "listening":
-            p.rect(mx - 1, my, 2, 2, col)
-        elif state == "thinking":
-            p.hline(mx - 2, mx + 2, my + 1, col)
+            p.rect(mx - 1, my - 1, 2, 2, col)
+        elif state == "thinking" or asleep:
+            p.hline(mx - 1, mx, my, col)
         else:                                                # a smile
-            p.hline(mx - 2, mx + 2, my + 1, col)
-            p.px(mx - 3, my, col)
-            p.px(mx + 3, my, col)
+            p.hline(mx - 2, mx + 1, my, col)
+            p.px(mx - 3, my - 1, col)
+            p.px(mx + 2, my - 1, col)
         if love:
-            p.px(x0 + 3, y0 + 10, (255, 128, 178)); p.px(x0 + sw - 4, y0 + 10, (255, 128, 178))
-        # her scarf, wrapped around the bottom of the screen, one end hanging down
-        for k in range(sw + 2):
-            p.px(x0 - 1 + k, y0 + sh - 2, SCARF if (k // 2) % 2 == 0 else CREAM)
-            p.px(x0 - 1 + k, y0 + sh - 1, SCARF)
-        for k in range(5):
-            p.px(x0 + 3, y0 + sh + k, SCARF if k % 2 == 0 else CREAM)
-            p.px(x0 + 4, y0 + sh + k, SCARF)
+            p.px(hx + 2, hy + 8, (255, 128, 178)); p.px(hx + HEAD_W - 3, hy + 8, (255, 128, 178))
+
+        # her scarf at the neck, one end hanging down over her body
+        for k in range(HEAD_W + 2):
+            p.px(hx - 1 + k, hy + HEAD_H, SCARF if (k // 2) % 2 == 0 else CREAM)
+            p.px(hx - 1 + k, hy + HEAD_H + 1, SCARF)
+        for k in range(4):
+            p.px(hx + 2, hy + HEAD_H + 2 + k, SCARF if k % 2 == 0 else CREAM)
+            p.px(hx + 3, hy + HEAD_H + 2 + k, SCARF)
+
+        # Tiny, curled up on her lap (his tail twitches in his sleep)
+        self._draw_tiny(p, now, bx + 4, by + 5)
+
+        # her stubby arms: one hugging Tiny, one holding her cocoa
+        p.px(bx - 1, by + 3, LIMB); p.px(bx - 1, by + 4, LIMB); p.px(bx, by + 5, LIMB); p.px(bx + 1, by + 6, LIMB)
+        rx = bx + 22
+        p.px(rx, by + 4, LIMB); p.px(rx + 1, by + 3, LIMB); p.px(rx + 1, by + 2, LIMB)
+        mx0, my0 = rx, by - 3 - (1 if talking and level > 0.5 else 0)
+        if asleep:                                           # dozing: the mug rests on the arm of the chair
+            mx0, my0 = CHAIR_X + 33, CHAIR_Y + 10
+        p.rect(mx0, my0, 4, 4, MUG)
+        p.rect(mx0 + 1, my0, 2, 1, COCOA)
+        p.px(mx0 + 4, my0 + 1, MUG); p.px(mx0 + 4, my0 + 2, MUG)
+        for k in range(3):                                   # steam
+            y = (now * 3 + k * 2.5) % 7
+            p.px(mx0 + 2 + round(math.sin(now * 2 + k + y) * 0.8), my0 - 1 - round(y),
+                 _mix(STEAM, WALL, y / 7) if y > 4 else STEAM)
+
         if asleep:                                            # z's drifting up
             for k in range(2):
                 t = ((now * 0.5) + k * 0.5) % 1.0
-                zx, zy = x0 + sw + 1 + round(t * 4), y0 - round(t * 8)
+                zx, zy = hx + HEAD_W + 1 + round(t * 4), hy - round(t * 8)
                 zc = _mix(Z_COLOR, WALL, t)
                 p.hline(zx, zx + 2, zy, zc); p.px(zx + 1, zy + 1, zc); p.hline(zx, zx + 2, zy + 2, zc)
+
+    def _draw_tiny(self, p: Paint, now: float, tx: int, ty: int):
+        """Tiny the tuxedo cat, asleep in a curl: black, a white chest and paws, a pink nose."""
+        p.ellipse(tx + 8, ty + 2, 6, 2.4, CAT)
+        p.ellipse(tx + 2, ty + 1.5, 2.6, 2.3, CAT)              # head
+        p.px(tx, ty - 1, CAT); p.px(tx + 4, ty - 1, CAT)       # ears
+        p.px(tx, ty - 2, CAT); p.px(tx + 4, ty - 2, CAT)
+        p.hline(tx, tx + 1, ty + 1, (100, 100, 108))          # sleepy eyes
+        p.hline(tx + 3, tx + 4, ty + 1, (100, 100, 108))
+        p.px(tx + 2, ty + 2, CAT_PINK)                         # nose
+        p.px(tx + 1, ty + 3, CAT_WHITE); p.px(tx + 2, ty + 3, CAT_WHITE); p.px(tx + 3, ty + 3, CAT_WHITE)
+        p.px(tx + 5, ty + 4, CAT_WHITE); p.px(tx + 7, ty + 4, CAT_WHITE)     # paws
+        if now >= self.tail_at + 1.2:
+            self.tail_at = now + self.rng.uniform(3, 9)
+        up = 0 <= now - self.tail_at < 1.2 and math.sin((now - self.tail_at) * 8) > 0
+        t0 = tx + 14
+        p.px(t0, ty + 3, CAT)
+        p.px(t0 + 1, ty + (2 if up else 3), CAT)
+        p.px(t0 + 2, ty + (1 if up else 2), CAT)
+        p.px(t0 + 2, ty + (0 if up else 1), CAT_WHITE if up else CAT)
 
 
 def _glow(room: bytearray, k: float) -> bytearray:

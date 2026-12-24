@@ -243,9 +243,12 @@ sudo systemctl restart chatty-voice
 - `fireside.py` (2026-12-24, Vincent asked for "a place where Chatty goes", after a 1986 pixel holiday card; our own
   drawing, nothing copied): her cozy fireside room, a 160x96 pixel picture scaled up crisp (`fractals.Pixels`, smooth off):
   stone fireplace with a "rising heat" pixel fire (24x22 grid, sparks, glowing logs, firelight flicker = 4 pre-warmed copies of
-  the room), mantel clock with the real time and a swinging pendulum, candles, window with moon (snow Dec-Feb), her red armchair
-  with cocoa, Tiny asleep on the rug (tail twitches). She sits in the armchair as a little screen with her own eyes (state color,
-  blinks, talks with the level, ^ ^ for love, z's asleep) and a scarf. Dec 1-Jan 6: tree with twinkling lights, presents,
+  the room), mantel clock with the real time and a swinging pendulum, candles, window with moon (snow Dec-Feb), her red armchair,
+  Tiny's yarn ball on the rug. She sits in the armchair as a cartoon robot (2026-12-24, Vincent OK'd the design): her own screen
+  for a head (her eyes in her state color, blinks, talks with the level, ^ ^ for love, z's asleep), a body like her speakerphone
+  puck (blue light ring, grille), stubby arms holding cocoa, gold boots dangling (one kicks now and then), a scarf, and Tiny
+  curled on her lap (tail twitches). Her antenna glows softly and lights up in a node's stocking color when its heartbeat comes
+  in (`Mesh(on_status=...)` -> face message `fireside:ping:<node>`, only during a visit). Dec 1-Jan 6: tree with twinkling lights, presents,
   garland, a stocking for Chatty, Rain, Greenhouse, Lightning, Word Clock, Matrix and Tiny; Christmas Eve after 6 PM a sleigh
   crosses the moon; Christmas Day full stockings. "Light the fire" / "sit by the fire" / "fireplace room" (she says it from her
   armchair), "put out the fire", "who are the stockings for?". Face message `fireside[:minutes]` / `fireside:off`; a tap leaves
