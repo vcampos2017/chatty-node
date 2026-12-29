@@ -104,7 +104,8 @@ sudo systemctl restart chatty-voice
   nothing else fits; the log shows each clip's peak level. Borrowed ears (optional, off unless
   CHATTY_WHISPER_URL is set): a whisper.cpp `whisper-server` on Vincent's Dell (small.en) over Tailscale or
   the home network only (public addresses refused), asked first; off / slow (CHATTY_WHISPER_URL_TIMEOUT 6 s)
-  = the Pi's Whisper and a 5 min rest. `python3 scripts/hearing_test.py` (voice service stopped) records
+  = the Pi's Whisper and a 5 min rest. A Pi 5 (or any Linux box at home) can be the borrowed ears: `bash scripts/install_ears_server.sh`
+  there (service chatty-ears, whisper-server on port 8178, EARS_MODEL=small.en for sharper; 2026-12-29). `python3 scripts/hearing_test.py` (voice service stopped) records
   one sentence and compares the Pi's models, beam 5 and the borrowed ears.
   One breath: "Hey Chatty, what time is it?" skips the "yes?" and answers straight
   away. While asleep she holds only the sentence in progress in memory (max 20 s,
