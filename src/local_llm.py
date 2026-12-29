@@ -29,6 +29,17 @@ for CHATTY_REMOTE_RETRY (300 s). If it passes the question up (ESCALATE), the Pi
 isn't asked: the smaller model wouldn't know better. A private-sounding question
 (privacy.py) never goes to the remote; it stays on the Pi. Fresh-news questions skip it
 too. CHATTY_REMOTE_MAX_TOKENS (70), CHATTY_REMOTE_KEEP_ALIVE (24h).
+
+More than one bigger brain (2026-12-29, Vincent: a Pi 5 at home first, then the VPS):
+CHATTY_REMOTE_BRAINS, a comma-separated list tried in order, each entry
+`[name=]url[|model[|timeout]]`, e.g.
+    CHATTY_REMOTE_BRAINS=pi5=http://PI5-ADDRESS:11434|qwen2.5:3b|30, vps=http://VPS-ADDRESS:11434
+(model and timeout default to CHATTY_REMOTE_MODEL / CHATTY_REMOTE_TIMEOUT; the name only shows
+in the log, never the address). Each brain rests on its own after a failure, so a Pi 5 that's
+off costs one short wait (CHATTY_REMOTE_CONNECT_TIMEOUT, 3 s, to reach it) and then the next
+brain is asked right away. An ESCALATE from any brain ends the round (the next one runs the same
+kind of model, and the Pi's smaller one wouldn't know better). When CHATTY_REMOTE_BRAINS is empty,
+CHATTY_REMOTE_OLLAMA_URL alone is the one bigger brain, exactly as before.
 """
 from __future__ import annotations
 
@@ -81,7 +92,51 @@ REMOTE_CONTEXT_CHARS = int(os.getenv("CHATTY_REMOTE_CONTEXT_CHARS", "600"))
 REMOTE_MAX_TOKENS = int(os.getenv("CHATTY_REMOTE_MAX_TOKENS", "70"))
 REMOTE_KEEP_ALIVE = os.getenv("CHATTY_REMOTE_KEEP_ALIVE", "24h").strip() or "24h"
 REMOTE_MAX_WORDS = 30
-_remote_down_until = 0.0
+# Reaching a computer that's off (Tailscale may just not answer) shouldn't eat the whole timeout.
+REMOTE_CONNECT_TIMEOUT = float(os.getenv("CHATTY_REMOTE_CONNECT_TIMEOUT", "3"))
+
+
+class Brain:
+    """One bigger brain: an Ollama on another computer. `down_until`: resting after a failure."""
+
+    def __init__(self, name: str, url: str, model: str, timeout: float):
+        self.name, self.url, self.model, self.timeout = name, url, model, timeout
+        self.down_until = 0.0
+
+    def ready(self) -> bool:
+        return time.time() >= self.down_until
+
+    def rest(self) -> None:
+        self.down_until = time.time() + REMOTE_RETRY
+
+
+def parse_brains(text: str, single_url: str = "") -> List[Brain]:
+    """CHATTY_REMOTE_BRAINS -> Brains in order; empty = CHATTY_REMOTE_OLLAMA_URL alone (or none)."""
+    brains: List[Brain] = []
+    for entry in (e.strip() for e in (text or "").split(",")):
+        if not entry:
+            continue
+        name = ""
+        head = entry.split("|", 1)[0]
+        if "=" in head and not re.search(r"[:/]", head.split("=", 1)[0]):
+            name, entry = entry.split("=", 1)
+            name = name.strip()
+        parts = [x.strip() for x in entry.split("|")]
+        url = parts[0].rstrip("/")
+        if not url:
+            continue
+        model = (parts[1] if len(parts) > 1 else "") or REMOTE_MODEL
+        try:
+            timeout = float(parts[2]) if len(parts) > 2 and parts[2] else REMOTE_TIMEOUT
+        except ValueError:
+            timeout = REMOTE_TIMEOUT
+        brains.append(Brain(name or f"{len(brains) + 1}", url, model, timeout))
+    if not brains and single_url:
+        brains.append(Brain("", single_url.rstrip("/"), REMOTE_MODEL, REMOTE_TIMEOUT))
+    return brains
+
+
+BRAINS: List[Brain] = parse_brains(os.getenv("CHATTY_REMOTE_BRAINS", ""), REMOTE_URL)
 last_model: Optional[str] = None   # which model gave the last answer ("remote:qwen2.5:3b")
 last_passed = False   # the last question got an honest "I don't know" (ESCALATE) from a model
 
@@ -91,9 +146,19 @@ def keep_alive_for(model: str) -> str:
     return KEEP_ALIVE if model == MODEL else FALLBACK_KEEP_ALIVE
 
 
+def ready_brains() -> List[Brain]:
+    """The bigger brains to try now, in order (not the ones resting after a failure)."""
+    return [b for b in BRAINS if b.ready()] if ENABLED else []
+
+
+def _label(brain: Brain) -> str:
+    """How a brain shows in the log: "bigger brain", or "bigger brain pi5" in a list."""
+    return f"bigger brain {brain.name}" if brain.name else "bigger brain"
+
+
 def remote_ready() -> bool:
     """True when a bigger brain is set up and hasn't just failed."""
-    return bool(ENABLED and REMOTE_URL) and time.time() >= _remote_down_until
+    return bool(ready_brains())
 
 
 def remote_suits(prompt: str) -> bool:
@@ -217,7 +282,8 @@ def _chat(model: str, past: List[dict], prompt: str, timeout: float,
             "options": {"temperature": 0.6, "num_predict": max_tokens or MAX_TOKENS},
             "logprobs": True,           # how sure it was (ignored by older Ollama)
         },
-        timeout=timeout,
+        # another computer: a short wait to reach it, then the full wait for the answer
+        timeout=(min(REMOTE_CONNECT_TIMEOUT, timeout), timeout) if url else timeout,
     )
     r.raise_for_status()
     body = r.json()
@@ -230,7 +296,7 @@ def ask(prompt: str, session_id: str = "default",
     """Answer locally, or return None to escalate. `history` is the recent conversation
     (chat_memory.py, from every tier); without it, this module's own per-session memory
     of its own answers is used (the message door)."""
-    global last_confidence, last_model, last_passed, _remote_down_until
+    global last_confidence, last_model, last_passed
     last_confidence = None
     last_model = None
     last_passed = False
@@ -241,18 +307,23 @@ def ask(prompt: str, session_id: str = "default",
     reply = None
     model = ""
     if remote_suits(prompt):
-        try:
-            reply = _chat(REMOTE_MODEL, _budget(past, REMOTE_CONTEXT_CHARS), prompt, REMOTE_TIMEOUT,
-                          url=REMOTE_URL, keep_alive=REMOTE_KEEP_ALIVE, max_tokens=REMOTE_MAX_TOKENS,
-                          system=REMOTE_SYSTEM)
-            model = f"remote:{REMOTE_MODEL}"
-        except Exception as e:  # noqa: BLE001
-            # never print the address; just the kind of trouble
-            _remote_down_until = time.time() + REMOTE_RETRY
-            print(f"(bigger brain unavailable ({type(e).__name__}) after {time.time() - started:.0f}s; "
-                  f"using the Pi, retry in {REMOTE_RETRY / 60:.0f} min)", flush=True)
-            last_confidence = None
-            started = time.time()
+        for brain in ready_brains():
+            try:
+                reply = _chat(brain.model, _budget(past, REMOTE_CONTEXT_CHARS), prompt, brain.timeout,
+                              url=brain.url, keep_alive=REMOTE_KEEP_ALIVE, max_tokens=REMOTE_MAX_TOKENS,
+                              system=REMOTE_SYSTEM)
+                model = f"remote:{brain.model}"
+                if brain.name:
+                    print(f"(asked {_label(brain)})", flush=True)
+                break
+            except Exception as e:  # noqa: BLE001
+                # never print the address; just the brain's name and the kind of trouble
+                brain.rest()
+                nxt = "the next one" if ready_brains() else "the Pi"
+                print(f"({_label(brain)} unavailable ({type(e).__name__}) after {time.time() - started:.0f}s; "
+                      f"asking {nxt}, retry in {REMOTE_RETRY / 60:.0f} min)", flush=True)
+                last_confidence = None
+                started = time.time()
     if reply is None:
         if should_skip(prompt):
             return None
@@ -322,14 +393,15 @@ def grounded(question: str, title: str, text: str) -> Optional[str]:
     prompt = f'Encyclopedia text ("{title}"):\n{text}\n\nQuestion: {question}'
     started = time.time()
     reply, model = None, ""
-    if remote_ready():
+    for brain in ready_brains():
         try:
-            reply = _chat(REMOTE_MODEL, [], prompt, REMOTE_TIMEOUT, url=REMOTE_URL,
+            reply = _chat(brain.model, [], prompt, brain.timeout, url=brain.url,
                           keep_alive=REMOTE_KEEP_ALIVE, max_tokens=REMOTE_MAX_TOKENS,
                           system=GROUNDED_SYSTEM)
-            model = f"remote:{REMOTE_MODEL}"
+            model = f"remote:{brain.model}"
+            break
         except Exception as e:  # noqa: BLE001
-            print(f"(bigger brain unavailable for the article ({type(e).__name__}))", flush=True)
+            print(f"({_label(brain)} unavailable for the article ({type(e).__name__}))", flush=True)
     if reply is None:
         try:
             reply, model = _chat(MODEL, [], prompt, TIMEOUT, system=GROUNDED_SYSTEM), MODEL
@@ -344,17 +416,16 @@ def write(prompt: str, system: str, max_tokens: int = 160, timeout: float = 0.0,
     """Free writing for her own features (records' Number Board patter): no ESCALATE rule,
     no trimming. The bigger brain first when it's up, else the Pi's model (unless
     remote_only). (text, model) or None. The caller checks the words."""
-    global _remote_down_until
     if not ENABLED:
         return None
-    if remote_ready() and not privacy.find(prompt):
+    for brain in ([] if privacy.find(prompt) else ready_brains()):
         try:
-            text = _chat(REMOTE_MODEL, [], prompt, timeout or REMOTE_TIMEOUT, url=REMOTE_URL,
+            text = _chat(brain.model, [], prompt, timeout or brain.timeout, url=brain.url,
                          keep_alive=REMOTE_KEEP_ALIVE, max_tokens=max_tokens, system=system)
-            return text, f"remote:{REMOTE_MODEL}"
+            return text, f"remote:{brain.model}"
         except Exception as e:  # noqa: BLE001
-            _remote_down_until = time.time() + REMOTE_RETRY
-            print(f"(bigger brain unavailable for writing ({type(e).__name__}))", flush=True)
+            brain.rest()
+            print(f"({_label(brain)} unavailable for writing ({type(e).__name__}))", flush=True)
     if remote_only:
         return None
     try:
@@ -387,13 +458,13 @@ def warm_up() -> None:
     except Exception as e:
         print(f"(local model warm-up skipped: {e!r})", flush=True)
 
-    if REMOTE_URL:
+    for brain in BRAINS:
         started = time.time()
-        try:   # the bigger brain too: loading it takes ~20 s on a small VPS
+        try:   # the bigger brains too: loading one takes ~20 s on a small VPS
             requests.post(
-                f"{REMOTE_URL}/api/chat",
+                f"{brain.url}/api/chat",
                 json={
-                    "model": REMOTE_MODEL,
+                    "model": brain.model,
                     "messages": [{"role": "system", "content": REMOTE_SYSTEM},
                                  {"role": "user", "content": "hi"}],
                     "stream": False,
@@ -402,6 +473,6 @@ def warm_up() -> None:
                 },
                 timeout=120,
             )
-            print(f"(bigger brain {REMOTE_MODEL} warmed up in {time.time() - started:.0f}s)", flush=True)
+            print(f"({_label(brain)} {brain.model} warmed up in {time.time() - started:.0f}s)", flush=True)
         except Exception as e:  # noqa: BLE001
-            print(f"(bigger brain warm-up skipped: {type(e).__name__})", flush=True)
+            print(f"({_label(brain)} warm-up skipped: {type(e).__name__})", flush=True)

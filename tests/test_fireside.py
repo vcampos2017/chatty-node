@@ -103,7 +103,14 @@ def test_room_is_drawn_and_fills_the_screen():
     img, src, dst = c.pictures[0]
     assert (img.w, img.h) == (fireside.W, fireside.H) and not img.smooth
     assert dst == (0, 0, 800, 480)
-    assert face.activity() == "fireside"
+    # activity() reads the clock itself: pretend it's still Christmas Eve (this test used to
+    # fail once the real date passed EVE)
+    real = time.time
+    time.time = lambda: EVE + 0.1
+    try:
+        assert face.activity() == "fireside"
+    finally:
+        time.time = real
     assert "By the fire - tap to leave" in c.texts
 
 

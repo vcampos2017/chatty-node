@@ -104,7 +104,8 @@ sudo systemctl restart chatty-voice
   nothing else fits; the log shows each clip's peak level. Borrowed ears (optional, off unless
   CHATTY_WHISPER_URL is set): a whisper.cpp `whisper-server` on Vincent's Dell (small.en) over Tailscale or
   the home network only (public addresses refused), asked first; off / slow (CHATTY_WHISPER_URL_TIMEOUT 6 s)
-  = the Pi's Whisper and a 5 min rest. `python3 scripts/hearing_test.py` (voice service stopped) records
+  = the Pi's Whisper and a 5 min rest. A Pi 5 (or any Linux box at home) can be the borrowed ears: `bash scripts/install_ears_server.sh`
+  there (service chatty-ears, whisper-server on port 8178, EARS_MODEL=small.en for sharper; 2026-12-29). `python3 scripts/hearing_test.py` (voice service stopped) records
   one sentence and compares the Pi's models, beam 5 and the borrowed ears.
   One breath: "Hey Chatty, what time is it?" skips the "yes?" and answers straight
   away. While asleep she holds only the sentence in progress in memory (max 20 s,
@@ -124,7 +125,9 @@ sudo systemctl restart chatty-voice
   ESCALATE when unsure; optional "bigger brain" first: CHATTY_REMOTE_OLLAMA_URL, an Ollama on
   Vincent's VPS over Tailscale only, CHATTY_REMOTE_MODEL qwen2.5:3b, CHATTY_REMOTE_TIMEOUT 20 s (2-core VPS: ~10 tokens/s, ~20 s to load, warmed at start),
   down/slow = the Pi model and a 5 min rest, never private-sounding or fresh-news questions,
-  "Let me ask my bigger brain."; off when unset, 2026-11-23) -> the relay at ceucomics.com (`app/main.py`, FastAPI ->
+  "Let me ask my bigger brain."; off when unset, 2026-11-23; several in order with CHATTY_REMOTE_BRAINS
+  `[name=]url[|model[|timeout]]`, comma-separated, e.g. a Pi 5 at home then the VPS, each resting on its own
+  after a failure, 3 s to reach one (CHATTY_REMOTE_CONNECT_TIMEOUT), 2026-12-29) -> the relay at ceucomics.com (`app/main.py`, FastAPI ->
   Claude Haiku 5.5 when ANTHROPIC_API_KEY is set on the VPS, 2026-11-26: about a quarter of gpt-4.1-mini's
   price, thinking off, prepaid credits with auto-reload off; no key = OpenAI gpt-4.1-mini as before; with the key
   nothing goes to OpenAI. The relay's old "/remember" notes were removed (each question was also sent to
