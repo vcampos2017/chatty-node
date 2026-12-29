@@ -29,13 +29,18 @@ class _Resp:
 def _post(url, json=None, timeout=None):
     calls.append((url, json, timeout))
     remote = url.startswith("http://bigger-brain.example")
-    how = behaviour.get("remote" if remote else "pi", "ok")
+    which = "remote" if remote else "pi"
+    if url.startswith("http://second-brain.example"):
+        remote, which = True, "second"
+    how = behaviour.get(which, "ok")
     if how == "timeout":
         raise Timeout("read timed out")
     if how == "down":
         raise ConnectionError("refused")
     if how == "escalate":
         return _Resp("ESCALATE")
+    if which == "second":
+        return _Resp("From the second brain. Two. Three. Four.")
     return _Resp("From the big brain. Sentence two. Sentence three. Four." if remote
                  else "From the Pi. Second. Third.")
 
@@ -49,7 +54,7 @@ def _reset(**how):
     calls.clear()
     behaviour.clear()
     behaviour.update(how)
-    local_llm._remote_down_until = 0.0
+    local_llm.BRAINS = local_llm.parse_brains("", "http://bigger-brain.example:11434/")
 
 
 def test_off_without_a_url():
@@ -64,7 +69,9 @@ def test_bigger_brain_answers_first():
     assert len(calls) == 1
     url, body, timeout = calls[0]
     assert url == "http://bigger-brain.example:11434/api/chat"   # trailing slash trimmed
-    assert body["model"] == "qwen2.5:3b" and timeout == local_llm.REMOTE_TIMEOUT
+    assert body["model"] == "qwen2.5:3b"
+    # a short wait to reach it, then the usual wait for the answer
+    assert timeout == (local_llm.REMOTE_CONNECT_TIMEOUT, local_llm.REMOTE_TIMEOUT)
     assert body["messages"][0]["content"] == local_llm.REMOTE_SYSTEM
     assert local_llm.last_model == "remote:qwen2.5:3b"
 
@@ -124,11 +131,80 @@ def test_warm_up_loads_both():
     local_llm.warm_up()   # a down VPS is harmless
 
 
+def test_the_old_single_setting_still_works():
+    brains = local_llm.parse_brains("", "http://bigger-brain.example:11434/")
+    assert [(b.url, b.model, b.timeout) for b in brains] == [
+        ("http://bigger-brain.example:11434", "qwen2.5:3b", local_llm.REMOTE_TIMEOUT)]
+    assert local_llm.parse_brains("", "") == []        # nothing set: no bigger brain at all
+
+
+def test_the_list_setting():
+    brains = local_llm.parse_brains(
+        "pi5=http://bigger-brain.example:11434/|qwen2.5:3b|30, http://second-brain.example:11434,"
+        " , vps=http://x.example:11434|llama3.2:3b|oops", "http://ignored.example:11434")
+    assert [(b.name, b.url, b.model, b.timeout) for b in brains] == [
+        ("pi5", "http://bigger-brain.example:11434", "qwen2.5:3b", 30.0),
+        ("2", "http://second-brain.example:11434", "qwen2.5:3b", local_llm.REMOTE_TIMEOUT),
+        ("vps", "http://x.example:11434", "llama3.2:3b", local_llm.REMOTE_TIMEOUT)]
+
+
+def _two_brains():
+    local_llm.BRAINS = local_llm.parse_brains(
+        "pi5=http://bigger-brain.example:11434|qwen2.5:3b|30, vps=http://second-brain.example:11434")
+
+
+def test_brains_in_order_the_first_one_answers():
+    _reset()
+    _two_brains()
+    assert local_llm.ask("why do cats purr", "t7") == "From the big brain. Sentence two. Sentence three."
+    assert len(calls) == 1 and calls[0][2] == (local_llm.REMOTE_CONNECT_TIMEOUT, 30.0)
+
+
+def test_first_brain_down_the_next_one_answers_then_it_rests():
+    for how in ("timeout", "down"):
+        _reset(remote=how)
+        _two_brains()
+        assert local_llm.ask("why do cats purr", "t8") == "From the second brain. Two. Three."
+        assert [c[0].split("/")[2].split(".")[0] for c in calls] == ["bigger-brain", "second-brain"]
+        assert local_llm.last_model == "remote:qwen2.5:3b"
+        # the first one rests; the second is asked straight away next time
+        calls.clear()
+        assert local_llm.ask("why is the sky blue", "t8") == "From the second brain. Two. Three."
+        assert len(calls) == 1 and calls[0][0].startswith("http://second-brain")
+
+
+def test_all_brains_down_falls_back_to_the_pi():
+    _reset(remote="down", second="timeout")
+    _two_brains()
+    assert local_llm.ask("why do cats purr", "t9") == "From the Pi. Second."
+    assert len(calls) == 3 and not local_llm.remote_ready()
+
+
+def test_an_escalate_ends_the_round():
+    # the next brain runs the same kind of model: an honest pass is the answer
+    _reset(remote="escalate")
+    _two_brains()
+    assert local_llm.ask("why do cats purr", "t10") is None
+    assert len(calls) == 1 and local_llm.remote_ready()
+
+
+def test_writing_and_warm_up_use_the_list():
+    _reset(remote="down")
+    _two_brains()
+    text, model = local_llm.write("write a cheerful line", "system")
+    assert text.startswith("From the second brain") and model == "remote:qwen2.5:3b"
+    _reset()
+    _two_brains()
+    local_llm.warm_up()
+    urls = [c[0] for c in calls]
+    assert any("bigger-brain" in u for u in urls) and any("second-brain" in u for u in urls)
+
+
 def test_will_try_and_the_address_is_never_printed():
     assert local_llm.will_try("explain how rainbows form")
     src = open(local_llm.__file__).read()
-    assert "REMOTE_URL}" not in src.split("def ask(")[1].split("def _ask_pi(")[0].replace(
-        "url=REMOTE_URL", "")
+    for part in (src.split("def ask(")[1].split("def _ask_pi(")[0], src.split("def write(")[1]):
+        assert "url}" not in part.replace("{brain.url}/api/chat", "")
 
 
 if __name__ == "__main__":
