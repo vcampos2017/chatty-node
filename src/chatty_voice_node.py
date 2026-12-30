@@ -13,6 +13,7 @@ import local_skills  # time, date, weather, greenhouse answered on the Pi
 import local_llm  # small Ollama model on the Pi for simple chat
 import memory  # remember / recall / forget, stored on the Pi
 import earcons  # little chimes: listening / done
+import turn_taking  # when she keeps listening after she talks (follow-ups, "didn't catch that")
 import conversation_log as convo  # local log of conversations, for improving Chatty
 import voices  # recognizing familiar voices (off by default)
 import face_link as face  # tells the face what's happening (never blocks)
@@ -250,9 +251,7 @@ def arecord_reader():
 LISTEN_SECONDS = float(os.getenv("CHATTY_LISTEN_SECONDS", "8"))
 # Longest a single question may run; caps run-on sentences when a TV is talking
 COMMAND_MAX_SECONDS = float(os.getenv("CHATTY_COMMAND_MAX_SECONDS", "7"))
-# Keep listening for a follow-up (no wake word) after replying. 0 = off.
-# Off by default: with a TV or other people talking it would treat that as questions.
-FOLLOWUP_SECONDS = float(os.getenv("CHATTY_FOLLOWUP_SECONDS", "0"))
+# Follow-ups without her name (CHATTY_FOLLOWUP_SECONDS, CHATTY_ASKED_SECONDS...): turn_taking.py
 # Questions longer than this are almost always background talk (TV, other people);
 # Chatty says it couldn't catch that instead of paying to send it to the AI.
 MAX_QUESTION_WORDS = int(os.getenv("CHATTY_MAX_QUESTION_WORDS", "18"))
@@ -399,6 +398,7 @@ def unless_red(fn, *args, **kwargs):
 def say(text: str, mood: str = "speaking"):
     """Speak text. mood is the face shown while talking ('speaking', 'mischief_talk', 'love_talk',
     'actually_talk', 'snapped_talk', 'tiny_talk' or 'imagine_talk')."""
+    global last_said
     text = clean_for_speech(text)
     if text and red_waiting():
         # a tornado warning just came in: Red Alert speaks first, this waits for nobody
@@ -406,6 +406,7 @@ def say(text: str, mood: str = "speaking"):
         flush_audio()
         return
     if text:
+        last_said = text
         print("Chatty:", text, flush=True)
         panel.said(text)
         if panel.hush:
@@ -768,8 +769,9 @@ def touch_event():
 
 
 def _woke(source: str, conf: float = None, who: str = None):
-    global session_id, wake_source, wake_conf, speaker
+    global session_id, wake_source, wake_conf, speaker, retried
     wake_source, wake_conf, speaker = source, conf, who
+    retried = False                 # one "didn't catch that" per wake
     clock_timers.silence()          # "Hey Chatty" stops a ringing alarm too
     if red.acknowledge():           # ...and the Red Alert's alarm (the red screen stays)
         print("Red alert: heard (alarm stopped)", flush=True)
@@ -924,20 +926,44 @@ pending_decline = ""
 active_until = 0.0      # active mode ends if no question starts by then
 heard_started = 0.0     # when the current question's audio began (for the cap)
 session_id = None
+last_said = ""          # her last spoken words (does her reply ask you something?)
+in_followup = False     # listening after her answer without her name (TV guards on)
+retried = False         # already said "Sorry, I didn't catch that" since she woke
+window_peak, window_floor, window_words = 0.0, 0.0, False   # what the mic got while listening
 
 
-def start_listening(seconds: float):
+def start_listening(seconds: float, chime: bool = True, followup: bool = False):
     """Discard whatever was mid-recognition (e.g. TV audio) and listen fresh."""
-    global mode, active_until, heard_started
+    global mode, active_until, heard_started, in_followup
+    global window_peak, window_floor, window_words
     face.state("listening")
     face.rec(convo.indicator())
     face.caption("")
-    earcons.listening()            # "your turn"
+    if chime:
+        earcons.listening()        # "your turn"
     flush_audio()                  # don't transcribe our own chime
     mode = "active"
     active_until = time.time() + seconds
     heard_started = 0.0
+    in_followup = followup
+    window_peak, window_floor, window_words = 0.0, float("inf"), False
     face.listen(seconds)
+
+
+def after_turn():
+    """She answered and went back to sleep: keep listening a little while, so a
+    conversation flows (turn_taking.py). Longer, with the chime, when she asked you
+    something; short and quiet otherwise; never after a goodbye or for the panel."""
+    if mode != "sleep" or red.on:
+        return          # already listening, asking yes/no, resting, or a tornado warning
+    ends = turn_taking.is_goodbye(last_said, GOODBYES + THANKS_REPLIES + GOODNIGHTS
+                                  + POWER_OFF_GOODBYES)
+    seconds, asked = turn_taking.window(last_said, ends_talk=ends,
+                                        panel=wake_source == "panel" or panel.hush)
+    if seconds > 0:
+        print(f"(listening {seconds:.0f} s for a follow-up"
+              + (", she asked you something)" if asked else ")"), flush=True)
+        start_listening(seconds, chime=asked, followup=True)
 
 
 def go_to_sleep():
@@ -991,11 +1017,13 @@ def ask_confirm(question: str, action, decline: str = "Okay, never mind.", secon
 
 
 def confirmed():
-    global pending_action
+    global pending_action, last_said
     action, pending_action = pending_action, None
     log_turn("confirm:yes")
+    last_said = ""
     if action:
         action()
+    after_turn()
 
 
 def declined():
@@ -1252,10 +1280,7 @@ def answer(prompt: str, cloud_ok: bool = False, local_guess: Optional[str] = Non
         face.state("puzzled")
         time.sleep(0.8)
         say(pick(ERROR_LINES))
-    if FOLLOWUP_SECONDS > 0 and not panel.hush:   # no follow-up for a quiet panel question
-        start_listening(FOLLOWUP_SECONDS)
-    else:
-        go_to_sleep()
+    go_to_sleep()       # after_turn() then decides whether she keeps listening
 
 
 def not_sure() -> bool:
@@ -1811,7 +1836,20 @@ def morse_command(prompt: str, kind: str, value: str):
 
 
 def handle_command(text: str, ran_long: bool = False):
-    """Handle one finished utterance heard while active."""
+    """Handle one finished utterance heard while active, then maybe keep listening."""
+    global last_said, in_followup
+    followup, in_followup = in_followup, False
+    if followup and not turn_taking.followup_fits(strip_wake(text), ran_long):
+        print(f"(follow-up window: not for me: {text[:60]!r})", flush=True)
+        log_turn("filtered_followup", notes="long or noise, heard without her name")
+        go_to_sleep()
+        return
+    last_said = ""
+    _handle_command(text, ran_long)
+    after_turn()
+
+
+def _handle_command(text: str, ran_long: bool = False):
     global mode, name_heard
     print("Heard:", text, flush=True)
     face.caption(fix_name(text))
@@ -2403,18 +2441,38 @@ while True:
             question_audio.clear()
         # nobody asked anything
         elif not heard_started and now > active_until:
-            earcons.done()                 # "I stopped listening"
-            log_turn("no_question", notes="woke but heard no question (possible false wake)")
-            line = pick(TIMEOUT_LINES)
-            if line:
-                say(line)
-            go_to_sleep()
-            print("(back to sleep)", flush=True)
+            heard = window_words or turn_taking.heard_sound(window_peak, window_floor)
+            floor = 0 if window_floor == float("inf") else window_floor
+            sound = f"words {'yes' if window_words else 'no'}, peak {window_peak:.0f}, room {floor:.0f}"
+            if in_followup:
+                in_followup = False
+                print(f"(no follow-up; {sound})", flush=True)
+                go_to_sleep()              # quietly: the conversation just ended
+            elif turn_taking.should_retry(heard, retried, in_followup):
+                retried = True             # sound, but no question came through: ask once more
+                print(f"(didn't catch it; {sound})", flush=True)
+                log_turn("retry_listen", notes=sound)
+                say(pick(turn_taking.RETRY_LINES))
+                start_listening(LISTEN_SECONDS)
+            else:
+                earcons.done()             # "I stopped listening"
+                log_turn("no_question", notes=f"woke but heard no question ({sound})")
+                print(f"(nothing heard; {sound})", flush=True)
+                line = pick(TIMEOUT_LINES)
+                if line:
+                    say(line)
+                go_to_sleep()
+                print("(back to sleep)", flush=True)
 
     if pcm is None:
         continue
 
     pcm16 = resample_pcm16_mono(pcm, CAPTURE_RATE, VOSK_RATE)
+    if mode == "active" and pcm16:      # how loud the room got while she listened
+        x = np.frombuffer(pcm16, dtype=np.int16).astype(np.float32)
+        if x.size:
+            level = float(np.sqrt(np.mean(x * x)))
+            window_peak, window_floor = max(window_peak, level), min(window_floor, level)
     if RMS_GATE > 0:
         x = np.frombuffer(pcm16, dtype=np.int16).astype(np.float32)
         if x.size and float(np.sqrt(np.mean(x * x))) < RMS_GATE:
@@ -2465,6 +2523,7 @@ while True:
                     confirmed()
                 else:
                     declined()
+                    after_turn()     # "no, but what about..." can follow
         continue
 
     # Active: transcribe the question
@@ -2483,6 +2542,7 @@ while True:
     else:
         partial = json.loads(rec.PartialResult()).get("partial", "")
         if partial:
+            window_words = True      # the start of words (even if they come to nothing)
             if not heard_started:
                 heard_started = now  # speech has begun; start the length cap
             if partial != last_partial and now - last_caption_at > 0.25:

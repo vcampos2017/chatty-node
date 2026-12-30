@@ -4,6 +4,7 @@ import re
 import sys
 import subprocess
 import tempfile
+import threading
 import time
 import wave
 from pathlib import Path
@@ -48,6 +49,36 @@ class SpeakerMissing(RuntimeError):
     """The speaker wasn't there, even after waiting a few seconds. Not a bug in her answer."""
 
 
+# Long replies are spoken a sentence or two at a time: while she says the first part, Piper
+# is already making the next, so she starts talking sooner (2026-12-30, Vincent: "awkward
+# pauses"). Parts are at least CHUNK_MIN_CHARS long so short sentences don't sound choppy.
+CHUNKS = os.getenv("CHATTY_TTS_CHUNKS", "1") != "0"
+CHUNK_MIN_CHARS = int(os.getenv("CHATTY_TTS_CHUNK_MIN", "20"))
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(])")
+
+
+def chunks(text: str, min_chars: Optional[int] = None) -> List[str]:
+    """Split text at sentence ends into parts of at least min_chars (the last may be shorter)."""
+    least = CHUNK_MIN_CHARS if min_chars is None else min_chars
+    text = (text or "").strip()
+    if not text:
+        return []
+    if not CHUNKS:
+        return [text]
+    parts, current = [], ""
+    for sentence in _SENTENCE_END.split(text):
+        current = f"{current} {sentence}".strip()
+        if len(current) >= least:
+            parts.append(current)
+            current = ""
+    if current:
+        if parts and len(current) < least:
+            parts[-1] = f"{parts[-1]} {current}"      # a short tail rides with the part before
+        else:
+            parts.append(current)
+    return parts
+
+
 def speak(text: str, on_level: Optional[Callable[[float], None]] = None) -> None:
     """Speak text with Piper. on_level, if given, gets mouth levels (0..1) during playback."""
     text = for_speech((text or "").strip())
@@ -61,41 +92,62 @@ def speak(text: str, on_level: Optional[Callable[[float], None]] = None) -> None
     if not PIPER_CONFIG.exists():
         raise FileNotFoundError(f"Piper config not found: {PIPER_CONFIG}")
 
-    with tempfile.NamedTemporaryFile(
-        prefix="chatty_", suffix=".wav", delete=False
-    ) as f:
-        wav_path = f.name
+    parts = chunks(text)
+    made = {}            # part number -> wav path, or the exception Piper raised
 
-    # Synthesize wav
+    def make(i: int) -> None:
+        try:
+            made[i] = synthesize(parts[i])
+        except Exception as e:          # handed to the speaking side below
+            made[i] = e
+
+    make(0)
+    try:
+        for i in range(len(parts)):
+            worker = None
+            if i + 1 < len(parts):      # make the next part while this one plays
+                worker = threading.Thread(target=make, args=(i + 1,), daemon=True)
+                worker.start()
+            wav = made[i]
+            try:
+                if isinstance(wav, Exception):
+                    raise wav
+                envelope = loudness_envelope(wav) if on_level else []
+                play(wav, envelope, on_level)
+            finally:
+                if worker:
+                    worker.join()
+    finally:
+        for wav in made.values():
+            if isinstance(wav, str):
+                try:
+                    os.remove(wav)
+                except OSError:
+                    pass
+
+
+def synthesize(text: str) -> str:
+    """Piper turns text into a temporary wav; returns its path (the caller removes it)."""
+    with tempfile.NamedTemporaryFile(prefix="chatty_", suffix=".wav", delete=False) as f:
+        wav_path = f.name
     p1 = subprocess.run(
-        [
-            str(PIPER_BIN),
-            "--model",
-            str(PIPER_MODEL),
-            "--config",
-            str(PIPER_CONFIG),
-            "--output_file",
-            wav_path,
-        ],
+        [str(PIPER_BIN), "--model", str(PIPER_MODEL), "--config", str(PIPER_CONFIG),
+         "--output_file", wav_path],
         input=(text + "\n").encode("utf-8"),
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         check=False,
     )
     if p1.returncode != 0:
-        raise RuntimeError(
-            "Piper failed: "
-            + (p1.stderr.decode("utf-8", errors="ignore")[:500] or "(no stderr)")
-        )
-
-    try:
-        envelope = loudness_envelope(wav_path) if on_level else []
-        play(wav_path, envelope, on_level)
-    finally:
         try:
             os.remove(wav_path)
         except OSError:
             pass
+        raise RuntimeError(
+            "Piper failed: "
+            + (p1.stderr.decode("utf-8", errors="ignore")[:500] or "(no stderr)")
+        )
+    return wav_path
 
 
 FRAME_SECONDS = 0.04  # mouth updates 25 times a second
