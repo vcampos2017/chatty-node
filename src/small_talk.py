@@ -242,6 +242,12 @@ SO_SO = re.compile(r"^(not (too |so )?bad|pretty good|so so|could be (better|wor
                    r"okay|ok|alright|all right|im good|im okay|im ok|im fine|im great|im alright|"
                    r"good thanks|fine thanks|great thanks|good thank you|fine thank you)( thanks| thank you)?"
                    r"( and you)?$")
+# "it's great, thank you" / "things are good" / "doing fine": seen on the Pi 2026-12-30, it went to the Pi model
+THINGS_GOOD = re.compile(r"^(its|it is|its been|it was|things are|things have been|everythings|everything is|"
+                         r"all is|life is|my day is|my day was|my days been|its going|doing|been)"
+                         r"( going| really| pretty| very| so| all)*"
+                         r" (good|great|fine|well|okay|ok|alright|all right|awesome|wonderful|excellent|nice|"
+                         r"lovely|amazing|perfect)( today| so far)?( thanks| thank you)?( and you)?$")
 
 
 def follow_up(prompt: str, last_reply: str, pick: Callable = random.choice) -> Optional[str]:
@@ -255,7 +261,7 @@ def follow_up(prompt: str, last_reply: str, pick: Callable = random.choice) -> O
         return pick(TIRED_LINES)
     if p.startswith(("so so", "meh", "could be")):
         return "Fair enough. I hope it gets better from here!"
-    if SO_SO.match(p) or FEEL_GOOD.match(p):
+    if SO_SO.match(p) or FEEL_GOOD.match(p) or THINGS_GOOD.match(p):
         return pick(FEEL_GOOD_LINES)
     return None
 

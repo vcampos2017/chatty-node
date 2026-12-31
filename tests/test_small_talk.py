@@ -89,6 +89,11 @@ def test_im_good_after_how_about_you_is_an_answer():
     # without her question, "I'm good" stays a polite no
     assert st.follow_up("im good", "It's 4:19 PM.") is None
     assert st.follow_up("what time is it", asked) is None
+    # seen on the Pi 2026-12-30: "it's great, thank you" went to the Pi model (28 s)
+    for said in ("its great thank you", "things are good", "doing great thanks", "my day was lovely"):
+        assert st.follow_up(said, asked, pick=FIRST) == st.FEEL_GOOD_LINES[0], said
+    assert st.follow_up("its raining", asked) is None
+    assert st.follow_up("it is what it is", asked) is None
 
 
 def test_chitchat_never_goes_to_the_cloud_offer():
