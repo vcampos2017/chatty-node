@@ -11,6 +11,10 @@ Settings (in /etc/chatty/secrets.env):
     CHATTY_SOIL_DRY         soil % she worries about (default 35)
 
 Tailscale names work too, e.g. CHATTY_GREENHOUSE_URL=http://greenhouse-pi:5000/status
+
+What the node network already said comes first: the voice node keeps each node's last
+MQTT reading in a small in-memory file (node_cache.py). Only when that is missing or
+older than CHATTY_NODE_FRESH (15 min) does she ask the node's web page.
 """
 from __future__ import annotations
 
@@ -21,6 +25,11 @@ from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional
 
 import soil as soil_mod  # how dry: the greenhouse's own label first (soil.py)
+
+try:
+    import node_cache
+except ImportError:  # running from another folder
+    from . import node_cache  # type: ignore
 
 try:
     import rain_hold
@@ -53,6 +62,15 @@ def get_json(url: str, timeout: float = TIMEOUT) -> dict:
         return json.loads(resp.read().decode("utf-8", "ignore"))
 
 
+def heard(node: str) -> Optional[dict]:
+    """The node's last reading from the node network, if it's fresh (node_cache.py)."""
+    try:
+        return node_cache.latest(node)
+    except Exception as e:   # a strange file must never stop the face
+        print("Node cache unreadable:", repr(e), flush=True)
+        return None
+
+
 # ----------------------------
 # greenhouse
 # ----------------------------
@@ -63,10 +81,15 @@ def greenhouse_url() -> str:
 
 def read_greenhouse(fetch: Optional[Callable[[str], dict]] = None,
                     rain: Optional[Callable[[], Optional[str]]] = None) -> Reading:
-    fetch = fetch or get_json
     rain = rain or rain_hold.reason
     try:
-        m = fetch(greenhouse_url()).get("metrics", {})
+        body = None if fetch else heard("greenhouse")
+        if body is not None:
+            m = body.get("metrics") if isinstance(body.get("metrics"), dict) else body
+            if "soil_moisture_percent" not in m:
+                body = None             # no soil in that reading: ask the web page
+        if body is None:
+            m = (fetch or get_json)(greenhouse_url()).get("metrics", {})
         soil = float(m["soil_moisture_percent"])
     except Exception as e:
         print("Greenhouse didn't answer:", repr(e), flush=True)
@@ -119,9 +142,15 @@ def rain_url() -> str:
 
 
 def read_rain(fetch: Optional[Callable[[str], dict]] = None) -> Reading:
-    fetch = fetch or get_json
     try:
-        d = fetch(rain_url())
+        d = None if fetch else heard("rain")
+        if d is not None and d.get("rain_in") is None:
+            if d.get("rain_mm") is not None:
+                d = dict(d, rain_in=float(d["rain_mm"]) / 25.4)
+            else:
+                d = None                # no total in that reading: ask the web page
+        if d is None:
+            d = (fetch or get_json)(rain_url())
         rain_in = float(d.get("rain_in", 0))
         rate = float(d.get("rate_mm_hr", 0))
     except Exception as e:

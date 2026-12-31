@@ -336,7 +336,10 @@ sudo systemctl restart chatty-voice
   (stop before network/Tailscale). CHATTY_MESH_CLEAN=0 off.
   Watch traffic: `mosquitto_sub -h localhost -t 'chatty/nodes/#' -v`. Test:
   `python3 src/mesh.py`. Rain node posts via `rain_mqtt.py` (rain-node repo).
-  The greenhouse node isn't on MQTT yet (still polled over HTTP).
+  The greenhouse posts its readings on MQTT too (trends, records, CO2 use them). The face's pondering
+  reads what the network already said first (`node_cache.py`: the voice node keeps each node's last
+  reading in owner-only /dev/shm/chatty_nodes.json; older than CHATTY_NODE_FRESH 15 min = ask the
+  node's web page as before; 2026-12-31).
   Finding her on any WiFi (2026-11-13, after a move to ExtenderWiFi lost three nodes): `hub_note.py` posts
   retained `chatty/hub` (her WiFi, home address, Tailscale address, and "known": her home address on
   each WiFi she has used; ~/.local/share/chatty/hub.json) on connect, on a change and every 15 min.
@@ -780,8 +783,7 @@ Each module's docstring lists its own settings.
   saving now off. Soil probe reads 0 V (unplugged?).
 - The IFTTT key was in code (now moved to settings): make a new key.
 - "Requesting your assistance" for Pi too hot, power, disk, Ollama and mic is in
-  `self_care.py`. Still to do: move the voice node's own unprompted speech onto
-  `quiet_hours.is_night()` too.
-- Ideas: openWakeWord, a lightning node web page,
-  word clock and greenhouse on the node network, the face's pondering reading
-  MQTT data instead of HTTP.
+  `self_care.py`. Night hours (2026-12-31): every unprompted spoken extra checks
+  `quiet_hours.is_night()` (watches/advisories in alerts.py and the face's dry-soil / heat line joined
+  the rest); only urgent warnings (CHATTY_ALERTS_NIGHT), Red Alert, timers and alarms speak at night.
+- Ideas: openWakeWord, a lightning node web page.

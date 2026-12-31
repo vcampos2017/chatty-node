@@ -862,7 +862,8 @@ class FaceModel:
         if not (r and r.ok and r.spoken and PONDER_SPEAK):
             return
         hour = time.localtime(now).tm_hour
-        if 9 <= hour < 21 and now - self.last_spoken.get(r.node, 0) > SPEAK_GAP:
+        if (9 <= hour < 21 and not quiet_hours.is_night(now)
+                and now - self.last_spoken.get(r.node, 0) > SPEAK_GAP):
             self.last_spoken[r.node] = now
             self.outbox.append("notify:" + r.spoken)
 
