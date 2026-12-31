@@ -91,6 +91,25 @@ def test_fresh_zero_turns_it_off():
     assert node_cache.latest("rain") == {"rain_in": 0.1}
 
 
+def test_lightning_from_the_network_or_its_web_page():
+    _fresh_start()
+    now = time.time()
+    node_cache.Writer().on_data("lightning", {"sensor": "ok", "storm_active": False, "strikes_today": 2,
+                                              "last_strike": {"ts": now - 600, "distance_mi": 4.3}})
+    saved = nodes.get_json
+    nodes.get_json = _no_web
+    try:
+        r = nodes.read_lightning(now=now)
+    finally:
+        nodes.get_json = saved
+    assert r.ok and r.big == "2" and r.label == "strikes today" and r.detail == "last 10 min ago, 4.3 mi"
+    web = nodes.read_lightning(fetch=lambda url: {"node": "lightning-node",
+                                                  "metrics": {"sensor": "missing", "strikes_today": 0}})
+    assert web.ok and web.mood == "puzzled" and "sensor" in web.comment
+    assert not nodes.read_lightning(fetch=lambda url: 1 / 0).ok
+    assert "lightning" in nodes.NODES and nodes.NODES["lightning"]["icon"] == "bolt"
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

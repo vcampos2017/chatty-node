@@ -23,8 +23,9 @@ has been decided so far. Keep it current when something important changes.
 - The other nodes answer `GET :5000/status` with JSON. Greenhouse example:
   `{"metrics":{"soil_moisture_percent":..,"soil_voltage":..,"air_temperature_f":..,
   "air_humidity":..,"soil_moisture_band":..},"node":"greenhouse-node"}`.
-  Rain gauge: `rain_in, rain_mm, rate_mm_hr, tip_count`. Lightning has no web page
-  yet (old code reads its log over ssh).
+  Rain gauge: `rain_in, rain_mm, rate_mm_hr, tip_count`. Lightning (2026-12-31, Lightning-Node `lightning_web.py`):
+  `{"node":"lightning-node","fresh":..,"metrics":{sensor, storm_active, strikes_today, last_strike, ...}}`;
+  pondering can ask it (add `lightning` to CHATTY_NODES, CHATTY_LIGHTNING_URL).
 - Greenhouse Pi runs `greenhouse.service` (`~/projects/greenhouse-node/main.py`,
   settings in `/etc/greenhouse.env`) on the extender WiFi.
 
@@ -786,4 +787,4 @@ Each module's docstring lists its own settings.
   `self_care.py`. Night hours (2026-12-31): every unprompted spoken extra checks
   `quiet_hours.is_night()` (watches/advisories in alerts.py and the face's dry-soil / heat line joined
   the rest); only urgent warnings (CHATTY_ALERTS_NIGHT), Red Alert, timers and alarms speak at night.
-- Ideas: openWakeWord, a lightning node web page.
+- Ideas: openWakeWord.

@@ -164,6 +164,11 @@ class Ponder:
         fade = lambda col: mix(col, k)
         if self.info["icon"] == "sprout":
             dreams._sprout(c, cx, cy - s * 0.2, s * 0.8, fade, now, mix(BUBBLE))
+        elif self.info["icon"] == "bolt":   # the lightning node: a bolt that flickers now and then
+            flick = 0.55 if (now * 3.0) % 4.0 < 0.15 else 1.0
+            pts = [(0.15, -1), (-0.55, 0.15), (-0.05, 0.15), (-0.25, 1), (0.55, -0.2), (0.05, -0.2), (0.3, -1)]
+            c.polygon(fade(tuple(int(v * flick) for v in GOLD)),
+                      [(cx + u * s * 0.85, cy + v * s * 0.85) for u, v in pts])
         else:  # rain cloud
             cloud = fade(SOFT)
             c.ellipse(cloud, (cx - s * 0.8, cy - s * 0.45, s * 0.9, s * 0.7))

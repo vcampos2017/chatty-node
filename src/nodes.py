@@ -7,7 +7,8 @@ ever READS from them: she never sends commands (no watering, no switches).
 Settings (in /etc/chatty/secrets.env):
     CHATTY_GREENHOUSE_URL   greenhouse status   (default http://greenhouse-pi.local:5000/status)
     CHATTY_RAIN_URL         rain gauge status   (default http://rain-node:5000/status)
-    CHATTY_NODES            which ones she asks (default "greenhouse,rain")
+    CHATTY_LIGHTNING_URL    lightning status    (default http://lightning-node:5000/status)
+    CHATTY_NODES            which ones she asks (default "greenhouse,rain"; add ",lightning")
     CHATTY_SOIL_DRY         soil % she worries about (default 35)
 
 Tailscale names work too, e.g. CHATTY_GREENHOUSE_URL=http://greenhouse-pi:5000/status
@@ -169,6 +170,46 @@ def read_rain(fetch: Optional[Callable[[str], dict]] = None) -> Reading:
 
 
 # ----------------------------
+# lightning detector
+# ----------------------------
+
+def lightning_url() -> str:
+    return os.getenv("CHATTY_LIGHTNING_URL", "http://lightning-node:5000/status")
+
+
+def read_lightning(fetch: Optional[Callable[[str], dict]] = None, now: Optional[float] = None) -> Reading:
+    import time
+    now = time.time() if now is None else now
+    try:
+        d = None if fetch else heard("lightning")
+        if d is None:
+            d = (fetch or get_json)(lightning_url())
+            d = d.get("metrics") if isinstance(d.get("metrics"), dict) else d
+        strikes = int(d.get("strikes_today") or 0)
+    except Exception as e:
+        print("Lightning node didn't answer:", repr(e), flush=True)
+        return Reading("lightning", False, comment="No answer from the lightning node. Resting?",
+                       mood="puzzled")
+    r = Reading("lightning", True, big=str(strikes),
+                label="strike today" if strikes == 1 else "strikes today", raw=d)
+    last = d.get("last_strike") if isinstance(d.get("last_strike"), dict) else None
+    if last and last.get("ts"):
+        mins = max(0, int((now - float(last["ts"])) / 60))
+        when = f"{mins} min ago" if mins < 90 else f"{mins // 60} h ago"
+        far = f", {last['distance_mi']} mi" if last.get("distance_mi") is not None else ""
+        r.detail = f"last {when}{far}"
+    if d.get("sensor") == "missing":
+        r.comment, r.mood = "Its sensor isn't answering. A loose wire?", "puzzled"
+    elif d.get("storm_active"):
+        r.comment = "There's a storm around! Stay inside."
+    elif strikes:
+        r.comment = "Some sparks today. Quiet now."
+    else:
+        r.comment = "Calm skies. Not a spark."
+    return r
+
+
+# ----------------------------
 # which nodes, and what she wonders about each
 # ----------------------------
 
@@ -181,6 +222,9 @@ NODES: Dict[str, dict] = {
     "rain": dict(read=read_rain, title="Rain gauge", icon="rain",
                  asking="Asking the rain gauge...",
                  questions=["Did it rain today?", "I wonder if it's raining..."]),
+    "lightning": dict(read=read_lightning, title="Lightning", icon="bolt",
+                      asking="Asking the lightning node...",
+                      questions=["Any lightning today?", "I wonder if there's a storm nearby..."]),
 }
 
 
