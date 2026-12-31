@@ -89,6 +89,10 @@ SOUNDALIKES = [
     (re.compile(r"\bsquare (ring|rings|route|routes|rude|roof|room|rule|rot|rut|root)\b"
                 r"(?= of\b|$| \d| (one|two|three|four|five|six|seven|eight|nine|ten)\b)"),
      "square root"),
+    # "can we play chess" came out "we cant eat this purchase" on 2026-12-30 (whole sentence only)
+    (re.compile(r"^(we|can we|we can|we cant|you can|can you) (eat|it|each|ate) (this|his|the) "
+                r"(purchase|purchases|purge|perches)$"),
+     "can we play chess"),
 ]
 
 

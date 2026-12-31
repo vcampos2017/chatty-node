@@ -122,6 +122,16 @@ def test_square_ring_is_a_square_root():
     assert fix("put the ring in the square box") == "put the ring in the square box"
     assert fix("is the square room big") == "is the square room big"
     assert fix("whats the weather") == "whats the weather"
+
+
+def test_eat_this_purchase_is_chess():
+    # seen on the Pi 2026-12-30: Vincent asked to play chess
+    fix = words.fix_heard
+    assert fix("we cant eat this purchase") == "can we play chess"
+    assert fix("can we eat this purchase") == "can we play chess"
+    # only the whole sentence; a real purchase question stays
+    assert fix("can we return this purchase") == "can we return this purchase"
+    assert fix("we cant eat this purchase today") == "we cant eat this purchase today"
     assert fix("") == ""
 
 
