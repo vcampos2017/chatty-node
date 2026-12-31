@@ -549,6 +549,9 @@ def on_node_data(name, body, now=None):
     water_tip.on_data(name, body, now)
     trend_watch.on_data(name, body, now)
     record_book.on_data(name, body, now)
+    share = globals().get("board_share")     # made just below; retained readings arrive first
+    if share is not None:
+        share.tick(now)
 
 
 def on_node_heartbeat(name, now=None):
@@ -560,6 +563,8 @@ def on_node_heartbeat(name, now=None):
 
 node_net = mesh.Mesh(on_data=on_node_data, on_status=on_node_heartbeat)
 node_net.start()
+# the board for the Matrix clock (retained chatty/numbers, short cards, now and then)
+board_share = records.Sharer(record_book, node_net.publish)
 
 
 def nodes_online():

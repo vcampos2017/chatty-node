@@ -393,6 +393,9 @@ sudo systemctl restart chatty-voice
   itself, never over Red Alert) while her finger points up at it, then a bottom line, sometimes spelled out
   (CHATTY_RECORDS_SPELL 0.5). Honest: a record only when the book covers it (3+ earlier days), a missing day ends a
   streak, "small print" while the book is under 7 days old, an ordinary day is called ordinary. CHATTY_RECORDS=0 off.
+  Matrix card (2026-12-31): `records.Sharer` posts retained `chatty/numbers` (top 3 slides as 3-line cards of at most 5
+  letters each, e.g. HIGH / 78F / 12DAY, plus the bottom-line word) every CHATTY_RECORDS_SHARE (10) min when it changed,
+  else every 30 min; template words only. matrix-node's `numbers` card shows them.
   Test: `python3 src/records.py`; preview: `python3 scripts/preview_numbers.py [dir]`.
   Her own words (`patter.py`, 2026-12-02, Vincent: "the freedom to choose what she will say"): the facts stay in
   code, her brain (bigger brain first, else the Pi's model via `local_llm.write`; never the paid cloud) writes the
