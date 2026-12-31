@@ -600,7 +600,8 @@ pollen_watch.start()
 # the morning briefing (default 7:30, after night mode ends): weather, rain chances, the nodes
 morning = morning_briefing.Briefing(mesh=node_net, raining=lambda: sky_watch.raining,
                                    water_tip=water_tip.briefing_line,
-                                   more=[desk.briefing_line, pollen_watch.briefing_line])
+                                   more=[desk.briefing_line, pollen_watch.briefing_line,
+                                         record_book.morning_line])
 
 # a heads-up before forecast rain arrives; the news goes on the node network too
 rain_ahead = rain_watch.RainWatch(publish=node_net.publish, raining=lambda: sky_watch.raining,
@@ -659,7 +660,8 @@ def anyone_home():
 # the bedtime wind-down (default 9:30 PM): tomorrow's numbers, the node roll call, lights down
 gratitude = thanksgiving.Jar()   # "I'm thankful for pie" (RAM only, forgotten at midnight)
 winddown = bedtime.WindDown(mesh=node_net, raining=lambda: sky_watch.raining, home=anyone_home,
-                            extra=gratitude.summary)
+                            extra=lambda: " ".join(x for x in (record_book.bedtime_line(),
+                                                               gratitude.summary()) if x))
 
 
 def winddown_done(now):

@@ -240,6 +240,20 @@ def test_board_is_shared_now_and_then():
     assert not off.tick(t)                            # never raises
 
 
+def test_headline_for_briefing_and_bedtime():
+    book = _book()
+    for d in range(1, 20):
+        _day(book, d, temp=60 + d % 3)
+    _day(book, 20, temp=90)
+    said, short = book.headline(noon(20))
+    assert said.startswith("From my record book: The greenhouse got up to 90 degrees today."), said
+    assert short.startswith("Greenhouse high: 90°F (")
+    y, _ = book.headline(noon(21), yesterday=True)          # the next morning
+    assert "90 degrees yesterday" in y and " today" not in y, y
+    assert book.headline(noon(19)) == ("", "")                # an ordinary day: nothing
+    assert book.bedtime_line() == said or book.bedtime_line() == ""   # clock is noon(20) in _book
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

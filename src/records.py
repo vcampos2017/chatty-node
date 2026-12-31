@@ -31,6 +31,10 @@ most, when the slides changed (else every 30 min), the top slides go out retaine
      "word": "WARM"}        (word: the bottom line, "" on an ordinary day)
 Each line is at most 5 letters. The words are the template's, never the brain's (patter.py).
 
+One line in the morning briefing (yesterday's) and the bedtime wind-down (today's), only when the
+day's top number is noteworthy (a record, a long streak): "From my record book: ...". Nothing on an
+ordinary day.
+
 Settings (in /etc/chatty/secrets.env):
     CHATTY_RECORDS=0          turn the record book and the board off
     CHATTY_RECORDS_SPELL=0.5  how often the bottom line's word is spelled out (0..1)
@@ -66,6 +70,7 @@ except ValueError:
 SHARE_TOPIC = "chatty/numbers"
 SHARE_REFRESH = 30 * 60   # the same cards again after this, so the board knows they're current
 KEEP_DAYS = 400
+DAY = 86400
 SAVE_EVERY = 10 * 60
 MM_PER_IN = 25.4
 WET_MM = 0.25            # less than this in a day is a dry day (one gauge tip is 0.28 mm)
@@ -493,6 +498,30 @@ class RecordBook:
                      + (f", to {_date_words(first)}" if first and days > 1 else "")
                      + ", so these are short records.")
         return {"intro": intro, "slides": shown, "verdict": (board, said), "small_print": small, "empty": ""}
+
+    def headline(self, now: Optional[float] = None, yesterday: bool = False) -> Tuple[str, str]:
+        """(spoken, short): the day's one noteworthy number for the morning briefing (yesterday's)
+        or the bedtime wind-down (today's). ('', '') on an ordinary day: no filler."""
+        if not ENABLED:
+            return "", ""
+        now = self.clock() if now is None else now
+        # weather and sky only: perfect attendance every night would get old fast
+        shown = [x for x in self.slides(now - DAY if yesterday else now, count=9)
+                 if x["kind"] not in ("nodes", "weeks") and x["score"] >= 3]
+        if not shown:
+            return "", ""
+        top = shown[0]
+        said = top["said"]
+        if yesterday:
+            said = said.replace("than yesterday", "than the day before").replace(" today", " yesterday")
+        short = f"{top['label']}: {top['big']}{top['unit'] if top['unit'] in ('°F', 'in', 'mb') else ''}"
+        return f"From my record book: {said}", f"{short} ({top['line'].lower()})"
+
+    def morning_line(self) -> Tuple[str, str]:
+        return self.headline(yesterday=True)
+
+    def bedtime_line(self) -> str:
+        return self.headline()[0]
 
     def answer(self, now: Optional[float] = None) -> str:
         """The whole segment as one block of words (for the panel and the log)."""
