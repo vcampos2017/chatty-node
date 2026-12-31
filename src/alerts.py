@@ -72,6 +72,10 @@ try:
     import red_alert
 except ImportError:  # running from another folder
     from . import red_alert  # type: ignore
+try:
+    import quiet_hours
+except ImportError:  # running from another folder
+    from . import quiet_hours  # type: ignore
 
 ENABLED = os.getenv("CHATTY_ALERTS", "1") != "0"
 AMBER = os.getenv("CHATTY_ALERTS_AMBER", "1") != "0"
@@ -436,7 +440,9 @@ class Watcher:
                 elif a.kind == "amber":
                     ok = mode == "sleep" and 7 <= hour < 23
                 else:
-                    ok = mode == "sleep" and 8 <= hour < 22
+                    # watches and advisories: daytime only, and never in her night hours
+                    ok = (mode == "sleep" and 8 <= hour < 22
+                          and not quiet_hours.is_night(self.clock()))
                 if ok:
                     self.pending.remove(a)
                     return a

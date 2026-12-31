@@ -199,6 +199,61 @@ def test_asked():
         assert not records.asked(q), q
 
 
+def test_board_cards_fit_the_matrix_panel():
+    S = records.Slide
+    cases = [
+        (S(kind="warm", big="78", line="Warmest in 12 days", arrow="up"), ["HIGH", "78F", "12DAY"], False),
+        (S(kind="cold", big="31", line="Coldest in my book", arrow="down"), ["LOW", "31F", "REC!"], True),
+        (S(kind="warm", big="70", line="Up 4° from yesterday", arrow="up"), ["HIGH", "70F", "UP 4"], False),
+        (S(kind="wet", big='0.42"', line="A rainy day", arrow="up"), ["RAIN", "0.42", "RAINY"], False),
+        (S(kind="dry", big="6", line="6 days, no rain", arrow=""), ["DRY", "6", "DAYS"], False),
+        (S(kind="pressure", big="1004", line="Lowest in 9 days", arrow="down"), ["MB", "1004", "9DAYS"], False),
+        (S(kind="co2", big="640", line="+12% vs last week", arrow="up"), ["CO2", "640", "+12%"], False),
+        (S(kind="nodes", big="4/5", line="Missing: rain", arrow=""), ["NODES", "4/5", "MISS"], False),
+        (S(kind="nodes", big="5/5", line="Perfect attendance, 14 days"), ["NODES", "5/5", "14DAY"], False),
+        (S(kind="weeks", big="+3°", line="74° now, 71° then", arrow="up"), ["WEEK", "+3F", "VS WK"], False),
+        (S(kind="warm", big="70", line="Day one in my book"), ["HIGH", "70F", "DAY 1"], False),
+    ]
+    for slide, lines, rec in cases:
+        card = records.board_card(slide)
+        assert card["lines"] == lines, (slide, card)
+        assert card["rec"] is rec and all(len(x) <= 5 for x in card["lines"])
+
+
+def test_board_is_shared_now_and_then():
+    book = _book()
+    for d in range(1, 20):
+        _day(book, d, temp=60 + d % 3)
+    _day(book, 20, temp=90)
+    sent = []
+    sharer = records.Sharer(book, lambda topic, body: sent.append((topic, body)), every=600)
+    t = noon(20)
+    assert sharer.tick(t) and sent[0][0] == "chatty/numbers"
+    body = sent[0][1]
+    assert body["cards"][0]["lines"][:2] == ["HIGH", "90F"] and body["word"] == "WARM"
+    assert not sharer.tick(t + 60)                    # too soon
+    assert not sharer.tick(t + 700)                   # nothing changed
+    assert sharer.tick(t + records.SHARE_REFRESH + 1)  # refreshed after half an hour
+    down = records.Sharer(book, lambda topic, body: False, every=600)
+    assert not down.tick(t) and down.sent_at < 0      # broker away: tries again next time
+    off = records.Sharer(book, lambda topic, body: 1 / 0, every=600)
+    assert not off.tick(t)                            # never raises
+
+
+def test_headline_for_briefing_and_bedtime():
+    book = _book()
+    for d in range(1, 20):
+        _day(book, d, temp=60 + d % 3)
+    _day(book, 20, temp=90)
+    said, short = book.headline(noon(20))
+    assert said.startswith("From my record book: The greenhouse got up to 90 degrees today."), said
+    assert short.startswith("Greenhouse high: 90°F (")
+    y, _ = book.headline(noon(21), yesterday=True)          # the next morning
+    assert "90 degrees yesterday" in y and " today" not in y, y
+    assert book.headline(noon(19)) == ("", "")                # an ordinary day: nothing
+    assert book.bedtime_line() == said or book.bedtime_line() == ""   # clock is noon(20) in _book
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

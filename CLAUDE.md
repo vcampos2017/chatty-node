@@ -23,8 +23,9 @@ has been decided so far. Keep it current when something important changes.
 - The other nodes answer `GET :5000/status` with JSON. Greenhouse example:
   `{"metrics":{"soil_moisture_percent":..,"soil_voltage":..,"air_temperature_f":..,
   "air_humidity":..,"soil_moisture_band":..},"node":"greenhouse-node"}`.
-  Rain gauge: `rain_in, rain_mm, rate_mm_hr, tip_count`. Lightning has no web page
-  yet (old code reads its log over ssh).
+  Rain gauge: `rain_in, rain_mm, rate_mm_hr, tip_count`. Lightning (2026-12-31, Lightning-Node `lightning_web.py`):
+  `{"node":"lightning-node","fresh":..,"metrics":{sensor, storm_active, strikes_today, last_strike, ...}}`;
+  pondering can ask it (add `lightning` to CHATTY_NODES, CHATTY_LIGHTNING_URL).
 - Greenhouse Pi runs `greenhouse.service` (`~/projects/greenhouse-node/main.py`,
   settings in `/etc/greenhouse.env`) on the extender WiFi.
 
@@ -336,7 +337,10 @@ sudo systemctl restart chatty-voice
   (stop before network/Tailscale). CHATTY_MESH_CLEAN=0 off.
   Watch traffic: `mosquitto_sub -h localhost -t 'chatty/nodes/#' -v`. Test:
   `python3 src/mesh.py`. Rain node posts via `rain_mqtt.py` (rain-node repo).
-  The greenhouse node isn't on MQTT yet (still polled over HTTP).
+  The greenhouse posts its readings on MQTT too (trends, records, CO2 use them). The face's pondering
+  reads what the network already said first (`node_cache.py`: the voice node keeps each node's last
+  reading in owner-only /dev/shm/chatty_nodes.json; older than CHATTY_NODE_FRESH 15 min = ask the
+  node's web page as before; 2026-12-31).
   Finding her on any WiFi (2026-11-13, after a move to ExtenderWiFi lost three nodes): `hub_note.py` posts
   retained `chatty/hub` (her WiFi, home address, Tailscale address, and "known": her home address on
   each WiFi she has used; ~/.local/share/chatty/hub.json) on connect, on a change and every 15 min.
@@ -389,6 +393,12 @@ sudo systemctl restart chatty-voice
   itself, never over Red Alert) while her finger points up at it, then a bottom line, sometimes spelled out
   (CHATTY_RECORDS_SPELL 0.5). Honest: a record only when the book covers it (3+ earlier days), a missing day ends a
   streak, "small print" while the book is under 7 days old, an ordinary day is called ordinary. CHATTY_RECORDS=0 off.
+  Matrix card (2026-12-31): `records.Sharer` posts retained `chatty/numbers` (top 3 slides as 3-line cards of at most 5
+  letters each, e.g. HIGH / 78F / 12DAY, plus the bottom-line word) every CHATTY_RECORDS_SHARE (10) min when it changed,
+  else every 30 min; template words only. matrix-node's `numbers` card shows them.
+  Briefing / bedtime (2026-12-31): `RecordBook.headline` adds one "From my record book: ..." line (yesterday's in the
+  morning briefing, today's before the bedtime goodnight) only when a weather/sky number is noteworthy (score 3+; never
+  attendance or week-vs-week); nothing on an ordinary day.
   Test: `python3 src/records.py`; preview: `python3 scripts/preview_numbers.py [dir]`.
   Her own words (`patter.py`, 2026-12-02, Vincent: "the freedom to choose what she will say"): the facts stay in
   code, her brain (bigger brain first, else the Pi's model via `local_llm.write`; never the paid cloud) writes the
@@ -780,8 +790,7 @@ Each module's docstring lists its own settings.
   saving now off. Soil probe reads 0 V (unplugged?).
 - The IFTTT key was in code (now moved to settings): make a new key.
 - "Requesting your assistance" for Pi too hot, power, disk, Ollama and mic is in
-  `self_care.py`. Still to do: move the voice node's own unprompted speech onto
-  `quiet_hours.is_night()` too.
-- Ideas: openWakeWord, a lightning node web page,
-  word clock and greenhouse on the node network, the face's pondering reading
-  MQTT data instead of HTTP.
+  `self_care.py`. Night hours (2026-12-31): every unprompted spoken extra checks
+  `quiet_hours.is_night()` (watches/advisories in alerts.py and the face's dry-soil / heat line joined
+  the rest); only urgent warnings (CHATTY_ALERTS_NIGHT), Red Alert, timers and alarms speak at night.
+- Ideas: openWakeWord.

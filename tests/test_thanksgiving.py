@@ -181,7 +181,7 @@ def test_voice_node_wiring():
     src = open(SRC).read()
     assert 'Announcer("thanksgiving", "Thanksgiving", feast.due, after="thanksgiving")' in src
     assert src.index("thanks_ask = thanksgiving.asked(prompt)") < src.index("piano_ask = piano.asked(prompt)")
-    assert "extra=gratitude.summary" in src
+    assert "extra=" in src and "gratitude.summary()" in src
     assert 'news.after == "thanksgiving"' in src
 
 

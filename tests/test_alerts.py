@@ -165,6 +165,25 @@ def test_long_outage_shows_one_notice_then_all_clear():
     assert len(shown) == 2
 
 
+def test_advisories_wait_for_her_daytime():
+    """Watches and advisories follow her night hours too (CHATTY_NIGHT_START/_END)."""
+    at = time.mktime((2026, 12, 31, 9, 30, 0, 0, 0, -1))      # 9:30 in the morning
+    w = alerts.Watcher(fetch=lambda: [], on_new=lambda a: None, clock=lambda: at)
+    info = alerts.Alert("i1", "Wind Advisory", "info", "A wind advisory.", "", 0)
+    old = os.environ.get("CHATTY_NIGHT_END")
+    try:
+        os.environ["CHATTY_NIGHT_END"] = "10"                # she sleeps in until 10
+        w.pending = [info]
+        assert w.due("sleep") is None
+        os.environ["CHATTY_NIGHT_END"] = "7"
+        assert w.due("sleep") is info
+    finally:
+        if old is None:
+            os.environ.pop("CHATTY_NIGHT_END", None)
+        else:
+            os.environ["CHATTY_NIGHT_END"] = old
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

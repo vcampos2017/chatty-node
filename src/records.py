@@ -24,9 +24,21 @@ is only 4 days old"), and an ordinary day is called ordinary.
 "Run the numbers", "crunch the numbers", "number board", "any records today?",
 "what's in your record book?", "today's numbers".
 
+The Matrix clock shows the board too (2026-12-31): every CHATTY_RECORDS_SHARE minutes (10) at
+most, when the slides changed (else every 30 min), the top slides go out retained on MQTT
+`chatty/numbers` as tiny 3-line cards the 32-pixel-wide panel can show as they are:
+    {"ts": ..., "cards": [{"lines": ["HIGH", "78F", "12DAY"], "arrow": "up", "rec": false}, ...],
+     "word": "WARM"}        (word: the bottom line, "" on an ordinary day)
+Each line is at most 5 letters. The words are the template's, never the brain's (patter.py).
+
+One line in the morning briefing (yesterday's) and the bedtime wind-down (today's), only when the
+day's top number is noteworthy (a record, a long streak): "From my record book: ...". Nothing on an
+ordinary day.
+
 Settings (in /etc/chatty/secrets.env):
     CHATTY_RECORDS=0          turn the record book and the board off
     CHATTY_RECORDS_SPELL=0.5  how often the bottom line's word is spelled out (0..1)
+    CHATTY_RECORDS_SHARE=10   minutes between chatty/numbers posts (0 = don't post)
     CHATTY_RECORDS_NODE / _RAIN_NODE / _LIGHTNING_NODE   node names (greenhouse, rain, lightning)
 Try it on the Pi:  python3 src/records.py
 """
@@ -51,7 +63,14 @@ try:
 except ValueError:
     SPELL = 0.5
 
+try:
+    SHARE_EVERY = max(0.0, float(os.getenv("CHATTY_RECORDS_SHARE", "10"))) * 60
+except ValueError:
+    SHARE_EVERY = 600.0
+SHARE_TOPIC = "chatty/numbers"
+SHARE_REFRESH = 30 * 60   # the same cards again after this, so the board knows they're current
 KEEP_DAYS = 400
+DAY = 86400
 SAVE_EVERY = 10 * 60
 MM_PER_IN = 25.4
 WET_MM = 0.25            # less than this in a day is a dry day (one gauge tip is 0.28 mm)
@@ -480,6 +499,30 @@ class RecordBook:
                      + ", so these are short records.")
         return {"intro": intro, "slides": shown, "verdict": (board, said), "small_print": small, "empty": ""}
 
+    def headline(self, now: Optional[float] = None, yesterday: bool = False) -> Tuple[str, str]:
+        """(spoken, short): the day's one noteworthy number for the morning briefing (yesterday's)
+        or the bedtime wind-down (today's). ('', '') on an ordinary day: no filler."""
+        if not ENABLED:
+            return "", ""
+        now = self.clock() if now is None else now
+        # weather and sky only: perfect attendance every night would get old fast
+        shown = [x for x in self.slides(now - DAY if yesterday else now, count=9)
+                 if x["kind"] not in ("nodes", "weeks") and x["score"] >= 3]
+        if not shown:
+            return "", ""
+        top = shown[0]
+        said = top["said"]
+        if yesterday:
+            said = said.replace("than yesterday", "than the day before").replace(" today", " yesterday")
+        short = f"{top['label']}: {top['big']}{top['unit'] if top['unit'] in ('°F', 'in', 'mb') else ''}"
+        return f"From my record book: {said}", f"{short} ({top['line'].lower()})"
+
+    def morning_line(self) -> Tuple[str, str]:
+        return self.headline(yesterday=True)
+
+    def bedtime_line(self) -> str:
+        return self.headline()[0]
+
     def answer(self, now: Optional[float] = None) -> str:
         """The whole segment as one block of words (for the panel and the log)."""
         p = self.presentation(now)
@@ -489,6 +532,101 @@ class RecordBook:
         if p["small_print"]:
             parts.append(p["small_print"])
         return " ".join(parts)
+
+
+# ----- the Matrix clock's cards (chatty/numbers) -----
+
+TOP = {"warm": "HIGH", "cold": "LOW", "wet": "RAIN", "dry": "DRY", "pressure": "MB",
+       "co2": "CO2", "strikes": "ZAPS", "nodes": "NODES", "weeks": "WEEK"}
+TAG = {"wet": "RAINY", "dry": "DAYS", "strikes": "STORM", "nodes": "HERE", "co2": "USUAL",
+       "weeks": "VS WK"}
+
+
+def _fit(text: str) -> str:
+    """At most 5 board letters (terminalio on a 32-pixel-wide panel), no degree sign."""
+    t = str(text or "").replace("°", "").upper()
+    return re.sub(r"[^A-Z0-9+\-./!% ]", "", t).strip()[:5]
+
+
+def _days(n: int) -> str:
+    return f"{n}DAYS" if n < 10 else f"{n}DAY" if n < 100 else f"{n}D"
+
+
+def board_card(slide: Slide) -> dict:
+    """One slide as 3 short lines for the Matrix clock: what, the number, how it compares."""
+    kind, line = slide.get("kind", ""), str(slide.get("line", ""))
+    big = str(slide.get("big", "")).replace("°", "")
+    if kind in ("warm", "cold") or (kind == "weeks" and big):
+        big += "F"
+    elif kind == "wet":
+        big = big.rstrip('"')
+    rec = "in my book" in line and not line.startswith(("Day one", "Still"))
+    m_days = re.search(r"in (\d+) days", line)
+    m_move = re.match(r"(Up|Down) (\d+)", line)
+    m_pct = re.match(r"([+-]\d+%)", line)
+    m_run = re.match(r"(?:Perfect attendance, )?(\d+) days", line.replace("Perfect attendance, ", ""))
+    if rec:
+        tag = "REC!"
+    elif m_days:
+        tag = _days(int(m_days.group(1)))
+    elif m_move:
+        tag = ("UP " if m_move.group(1) == "Up" else "DN ") + m_move.group(2)
+    elif m_pct:
+        tag = m_pct.group(1)
+    elif line.startswith("Same"):
+        tag = "SAME"
+    elif line.startswith("Day one"):
+        tag = "DAY 1"
+    elif line.startswith("Missing"):
+        tag = "MISS"
+    elif line.startswith("Swing"):
+        tag = "SWING"
+    elif line.startswith("Still"):
+        tag = "NEW"
+    elif line.startswith("Perfect") and m_run:
+        tag = _days(int(m_run.group(1)))
+    else:
+        tag = TAG.get(kind, "TODAY")
+    return {"lines": [_fit(TOP.get(kind, kind)), _fit(big), _fit(tag)],
+            "arrow": slide.get("arrow", "") if slide.get("arrow") in ("up", "down", "level") else "",
+            "rec": bool(rec)}
+
+
+class Sharer:
+    """Posts the board for the Matrix clock (retained chatty/numbers), now and then."""
+
+    def __init__(self, book: "RecordBook", publish: Callable[[str, dict], object],
+                 every: float = SHARE_EVERY, count: int = 3):
+        self.book, self.publish, self.every, self.count = book, publish, every, count
+        self.sent_at = -1e12
+        self.last: Optional[tuple] = None
+
+    def body(self, now: float) -> dict:
+        shown = self.book.slides(now, self.count) if ENABLED else []
+        cards = [board_card(s) for s in shown]
+        top = shown[0] if shown else None
+        word = _fit(top["word"]) if top and top["score"] >= 3 and top.get("word") else ""
+        return {"ts": int(now), "cards": cards, "word": word}
+
+    def tick(self, now: Optional[float] = None) -> bool:
+        """Post if it's time. True when something went out. Never raises."""
+        if self.every <= 0 or self.publish is None:
+            return False
+        now = self.book.clock() if now is None else now
+        if now - self.sent_at < self.every:
+            return False
+        try:
+            body = self.body(now)
+            same = self.last == (body["cards"], body["word"])
+            if same and now - self.sent_at < SHARE_REFRESH:
+                return False
+            if self.publish(SHARE_TOPIC, body) is False:
+                return False          # broker not connected: try again next time
+        except Exception as e:     # the record book must never stop the voice node
+            print("Record book: couldn't post the board:", repr(e), flush=True)
+            return False
+        self.sent_at, self.last = now, (body["cards"], body["word"])
+        return True
 
 
 def face_message(slide: Optional[Slide] = None, index: int = 0, total: int = 0,

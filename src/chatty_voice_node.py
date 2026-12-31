@@ -49,6 +49,7 @@ import night_red  # "turn on the red light": the dim red night-vision glow on he
 import patter  # her own words for the Number Board, checked before she says them
 import records  # her record book and the Number Board ("run the numbers")
 import trends  # "the air pressure is dropping", "the greenhouse is cooling fast" (node readings)
+import node_cache  # each node's last reading, shared with the face's pondering
 import piano  # "play the piano": song files, a piano sound made on the Pi, a keyboard on her face
 import telephone  # "play telephone": a phrase goes down the node line, each node slips in a word
 import telephone_link  # a node's own word-game player answers over MQTT (optional)
@@ -538,11 +539,19 @@ board_writer = patter.Writer(record_book,
 board_writer.start()
 
 
+# the last reading of each node, shared with her face's pondering (node_cache.py, in /dev/shm)
+node_seen = node_cache.Writer()
+
+
 def on_node_data(name, body, now=None):
+    node_seen.on_data(name, body, now)
     sky_watch.on_data(name, body, now)
     water_tip.on_data(name, body, now)
     trend_watch.on_data(name, body, now)
     record_book.on_data(name, body, now)
+    share = globals().get("board_share")     # made just below; retained readings arrive first
+    if share is not None:
+        share.tick(now)
 
 
 def on_node_heartbeat(name, now=None):
@@ -554,6 +563,8 @@ def on_node_heartbeat(name, now=None):
 
 node_net = mesh.Mesh(on_data=on_node_data, on_status=on_node_heartbeat)
 node_net.start()
+# the board for the Matrix clock (retained chatty/numbers, short cards, now and then)
+board_share = records.Sharer(record_book, node_net.publish)
 
 
 def nodes_online():
@@ -589,7 +600,8 @@ pollen_watch.start()
 # the morning briefing (default 7:30, after night mode ends): weather, rain chances, the nodes
 morning = morning_briefing.Briefing(mesh=node_net, raining=lambda: sky_watch.raining,
                                    water_tip=water_tip.briefing_line,
-                                   more=[desk.briefing_line, pollen_watch.briefing_line])
+                                   more=[desk.briefing_line, pollen_watch.briefing_line,
+                                         record_book.morning_line])
 
 # a heads-up before forecast rain arrives; the news goes on the node network too
 rain_ahead = rain_watch.RainWatch(publish=node_net.publish, raining=lambda: sky_watch.raining,
@@ -648,7 +660,8 @@ def anyone_home():
 # the bedtime wind-down (default 9:30 PM): tomorrow's numbers, the node roll call, lights down
 gratitude = thanksgiving.Jar()   # "I'm thankful for pie" (RAM only, forgotten at midnight)
 winddown = bedtime.WindDown(mesh=node_net, raining=lambda: sky_watch.raining, home=anyone_home,
-                            extra=gratitude.summary)
+                            extra=lambda: " ".join(x for x in (record_book.bedtime_line(),
+                                                               gratitude.summary()) if x))
 
 
 def winddown_done(now):
