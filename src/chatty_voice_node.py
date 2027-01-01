@@ -65,6 +65,7 @@ import fireside_sound  # ...with the fire crackling, the clock ticking and a mus
 import pluto  # "Pluto is a planet!" gets a playful "Well, actually..."; Pluto's days in February
 import warhol  # Andy Warhol's birthday (Aug 6): 15 minutes of fame, pop art face
 import engines  # Ada Lovelace (Dec 10, Ada Lovelace Day) and Charles Babbage (Dec 26): their engines at work
+import pioneers  # Alan Turing (June 23) and Herman Hollerith (Feb 29, a leap day): a Turing machine, the 1890 tabulator
 import seasons  # the first day of summer (shades, the money breeze, her shuffle) and spring / fall / winter
 from words import (  # her name, filler, yes/no/thanks and tidy speech (src/words.py)
     WAKE_VARIANTS, FILLER_WORDS, NAME_AFTER, YES_WORDS, THANKS_PHRASES, JUST_NO, CONFIRM_NOISE,
@@ -681,6 +682,7 @@ season_day = seasons.SeasonDay(home=anyone_home, send=face.send)
 pluto_day = pluto.PlutoDay(home=anyone_home)   # Feb 4 (Clyde Tombaugh's birthday) and Feb 18 (Pluto found)
 warhol_day = warhol.WarholDay(online=nodes_online, home=anyone_home, send=face.send)   # Aug 6: 15 minutes of fame
 engine_day = engines.EngineDay(home=anyone_home, send=face.send)   # Ada's birthday, Ada Lovelace Day, Babbage's birthday
+pioneer_day = pioneers.PioneerDay(home=anyone_home, send=face.send)   # Turing's birthday, Hollerith's (Feb 28 off leap years)
 
 # the things she says on her own, asked in this order each round (first one wins)
 extras = announcements.Lineup([
@@ -691,6 +693,7 @@ extras = announcements.Lineup([
     announcements.Announcer("pluto", "Pluto day", pluto_day.due),
     announcements.Announcer("warhol", "Warhol day", warhol_day.due),
     announcements.Announcer("engines", "Ada and Babbage day", engine_day.due),
+    announcements.Announcer("pioneers", "Turing and Hollerith day", pioneer_day.due),
     announcements.Announcer("rain_ahead", "Rain watch", rain_ahead.due, hat=True),
     announcements.Announcer("forecast", "Forecast desk", desk.due, hat=True),
     announcements.Announcer("watering_tip", "Watering tip", water_tip.due, hat=True),
@@ -1681,6 +1684,18 @@ def engines_command(prompt: str, kind: str):
     go_to_sleep()
 
 
+def pioneers_command(prompt: str, kind: str):
+    """'Run a Turing machine' / 'count the census' -> that machine on her face; 'who was Alan Turing?' (pioneers.py)."""
+    reply, mood = pioneers.reply_for(kind)
+    log_turn(f"command:pioneers_{kind}", prompt, reply)
+    chat.add(prompt, reply)
+    msg = pioneers.face_message(kind)
+    if msg:
+        face.send(msg)
+    say(reply, mood)
+    go_to_sleep()
+
+
 def fireside_command(prompt: str, kind: str):
     """'Light the fire' -> she goes to her armchair by the fireplace (and talks from there);
     'put out the fire' -> it burns down and she comes back; 'who are the stockings for?'."""
@@ -2013,6 +2028,10 @@ def _handle_command(text: str, ran_long: bool = False):
     engines_ask = engines.asked(prompt)
     if engines_ask:
         engines_command(prompt, engines_ask)
+        return
+    pioneers_ask = pioneers.asked(prompt)
+    if pioneers_ask:
+        pioneers_command(prompt, pioneers_ask)
         return
     phone_ask = telephone.asked(prompt, last_at=phone_game.last_at)    # before the piano's "play ..."
     if phone_ask:

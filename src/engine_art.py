@@ -21,6 +21,8 @@ state color, talking along. The face decides priority: Red Alert and the firesid
 
 Face message (from the voice node):
     engine:<seconds>:ada | engine:<seconds>:babbage   (at most 5 minutes)
+    engine:<seconds>:turing | engine:<seconds>:hollerith   (Alan Turing's and Herman Hollerith's
+                                                           machines, drawn by pioneer_art.py)
     engine:off
 """
 from __future__ import annotations
@@ -32,7 +34,7 @@ from math import comb
 from typing import List, Optional, Tuple
 
 MAX_SECONDS = 5 * 60.0
-KINDS = ("ada", "babbage")
+KINDS = ("ada", "babbage", "turing", "hollerith")   # the last two: pioneer_art.py (pioneers.py)
 
 PAPER = (236, 226, 198)
 INK = (46, 38, 30)
@@ -455,9 +457,22 @@ def draw_babbage(c, w, h, now, start, draw_face, background):
         _caption(c, w, h, "Babbage never finished it. London's Science Museum built No. 2 from his drawings in 1991.")
 
 
+def _pioneer_art():
+    try:
+        import pioneer_art
+    except ImportError:  # running from another folder
+        from . import pioneer_art  # type: ignore
+    return pioneer_art
+
+
 def draw(c, w, h, now, kind, start, draw_face, background):
+    if kind in ("turing", "hollerith"):         # Alan Turing's and Herman Hollerith's machines
+        _pioneer_art().draw(c, w, h, now, kind, start, draw_face, background)
+        return
     (draw_babbage if kind == "babbage" else draw_ada)(c, w, h, now, start, draw_face, background)
 
 
 def status(kind: str) -> str:
+    if kind in ("turing", "hollerith"):
+        return _pioneer_art().status(kind)
     return "Turning Babbage's crank" if kind == "babbage" else "Running Ada's Note G"

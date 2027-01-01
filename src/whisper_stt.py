@@ -61,7 +61,7 @@ FAST = os.getenv("CHATTY_WHISPER_FAST", "1") != "0"
 DEFAULT_PROMPT = ("Hey Chatty. What's the square root of 81? 15 percent of 80, times, "
                   "divided by. Greenhouse, rain gauge, soil, CO2, weather forecast, timer, "
                   "alarm, Morse code, piano, chess, tic-tac-toe, Mandelbrot, fractal, "
-                  "Tiny the cat.")
+                  "Turing, Hollerith, Tiny the cat.")
 PROMPT = os.getenv("CHATTY_WHISPER_PROMPT", DEFAULT_PROMPT)
 REMOTE_URL = os.getenv("CHATTY_WHISPER_URL", "").strip().rstrip("/")
 REMOTE_TIMEOUT = float(os.getenv("CHATTY_WHISPER_URL_TIMEOUT", "6"))
