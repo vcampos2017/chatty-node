@@ -201,6 +201,11 @@ def reply(prompt: str, people: Iterable[Person] = (), news: str = "",
     return None
 
 
+def is_back(prompt: str) -> bool:
+    """'I'm back', 'just got home': the errand is over (plans.py then asks how it went)."""
+    return ENABLED and bool(BACK.search(_clean(prompt)))
+
+
 def greeting_only(text: str) -> bool:
     """'hello', 'hi there', 'hey': a bare hello typed on the panel (her name says nothing)."""
     t = re.sub(r"[^a-z\s]", "", (text or "").lower()).split()

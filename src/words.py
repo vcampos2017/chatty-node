@@ -53,8 +53,23 @@ def is_just_no(prompt: str) -> bool:
     return bool(JUST_NO.match(prompt.strip().lower()))
 
 
+_recent = {}   # pool -> its last few picks, so she doesn't say the same line twice in a row
+
+
 def pick(lines):
-    return random.choice(lines)
+    """A random line, but not one of the last few from the same pool (2027-01-01: the same
+    greeting twice in a row sounds like a recording). Pools of 2 or 3 just skip the last one."""
+    lines = list(lines)
+    if len(lines) < 2:
+        return random.choice(lines)
+    key = tuple(lines)
+    recent = _recent.get(key, [])
+    fresh = [x for x in lines if x not in recent] or lines
+    choice = random.choice(fresh)
+    _recent[key] = (recent + [choice])[-max(1, len(lines) // 2):]
+    if len(_recent) > 300:
+        _recent.pop(next(iter(_recent)))
+    return choice
 
 
 def clean_for_speech(text: str) -> str:

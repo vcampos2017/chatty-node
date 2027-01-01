@@ -231,6 +231,23 @@ LOCAL_THINKING_LINES = [
     "One moment, I'm asking my own little brain.",
     "Let me mull that over on the Pi.",
 ]
+# Later in the same conversation she already said which brain: a shorter word will do
+# (2027-01-01: "Let me run that through my local brain" before every single question
+# sounded like a recording).
+SHORT_THINKING_LINES = [
+    "Hmm, let me think.",
+    "Let me think about that.",
+    "Good question. One moment.",
+    "Ooh, let me think.",
+]
+# The model is still working after CHATTY_STILL_THINKING seconds: one word so the
+# silence doesn't feel like she left.
+STILL_THINKING_LINES = [
+    "Still thinking. Hang on.",
+    "This one's taking me a moment.",
+    "Still working on it.",
+    "Hmm, give me a few more seconds.",
+]
 # Before the bigger brain (CHATTY_REMOTE_OLLAMA_URL, Vincent's own server) thinks.
 REMOTE_THINKING_LINES = [
     "Let me ask my bigger brain.",

@@ -56,6 +56,7 @@ import telephone_link  # a node's own word-game player answers over MQTT (option
 import panel_link  # the remote panel: a web page for asking her things without touching her face
 import eliza  # a tribute to ELIZA: "Please go on."
 import small_talk  # "how are you?", "I'm not home right now": quick, warm, on the Pi
+import plans  # "I have an interview tomorrow" -> next day, "How did the interview go?"
 import chat_memory  # the last few exchanges, so "please" and "what about tomorrow?" make sense
 import homecoming  # "Welcome home, Vincent!" when his phone is back on the home WiFi (off until set up)
 import thanksgiving  # Thanksgiving: her hat, a thank-you to each node, her harvest waltz, a gratitude jar
@@ -78,7 +79,8 @@ from personality import (  # her lines, trigger phrases and moods (src/personali
     FEDUP_PATTERN, CHORE_LINES, INSULT_LINES, TINY_PATTERN, TINY_LINES, SKEPTIC_PATTERN,
     NEW_EARS_LINES, OLD_EARS_LINES, GOODNIGHTS, POWER_OFF_GOODBYES, good_morning, spooky_day,
     valentines_day, is_love_request, CORRECTION_PATTERN, well_actually, is_fed_up,
-    is_skeptical, is_joke_request, LOCAL_THINKING_LINES, REMOTE_THINKING_LINES, double_check_questions, DOUBLE_CHECK_DECLINE
+    is_skeptical, is_joke_request, LOCAL_THINKING_LINES, REMOTE_THINKING_LINES, SHORT_THINKING_LINES, STILL_THINKING_LINES,
+    double_check_questions, DOUBLE_CHECK_DECLINE
 )
 import announcements  # the things she says on her own, in one line-up
 import door_answer  # how she works out her answer to a door letter
@@ -375,10 +377,11 @@ def red_waiting() -> bool:
     return globals().get("red_test_wanted") is not None or watch.red_warning() is not None
 
 
-def unless_red(fn, *args, **kwargs):
+def unless_red(fn, *args, _nudge=None, **kwargs):
     """Run a slow call (the Pi model, the relay) but give up on it the moment a
     tornado warning arrives (RedCutIn). Without this, Red Alert waited for the answer,
-    up to about a minute. The abandoned call finishes in the background, unheard."""
+    up to about a minute. The abandoned call finishes in the background, unheard.
+    _nudge=(seconds, fn): still busy after that long, call fn once ("Still thinking.")."""
     if red_waiting():
         raise RedCutIn()
     box = {}
@@ -390,11 +393,18 @@ def unless_red(fn, *args, **kwargs):
             box["error"] = e
     worker = threading.Thread(target=run, daemon=True, name="slow-answer")
     worker.start()
+    nudge_at = time.time() + _nudge[0] if _nudge and _nudge[0] > 0 else None
     while worker.is_alive():
         worker.join(0.5)
         watchdog.ping()        # waiting on an answer is not frozen
         if worker.is_alive() and red_waiting():
             raise RedCutIn()
+        if nudge_at and worker.is_alive() and time.time() >= nudge_at:
+            nudge_at = None
+            try:
+                _nudge[1]()
+            except Exception as e:
+                print("(still-thinking word hiccup:", repr(e) + ")", flush=True)
     if "error" in box:
         raise box["error"]
     return box.get("value")
@@ -642,10 +652,20 @@ def home_people():
 def chit_chat(prompt: str):
     """Small talk answered at once on the Pi (small_talk.py), or None."""
     try:
-        return small_talk.reply(prompt, people=home_people(), news=home_news())
+        reply = small_talk.reply(prompt, people=home_people(), news=home_news(), pick=pick)
+        if reply and small_talk.is_back(prompt):
+            ask = plan_book.welcome_back()      # "I'm back" -> "Welcome back! How was the gym?"
+            reply = f"{reply} {ask}" if ask else reply
+        return reply
     except Exception as e:
         print("Small talk hiccup:", repr(e), flush=True)
         return None
+
+
+def still_thinking():
+    """The Pi model is still at it: one word so the quiet doesn't feel like she left."""
+    say(pick(STILL_THINKING_LINES))
+    face.state("thinking")
 
 
 def last_reply() -> str:
@@ -721,6 +741,8 @@ letters = chess_mail.Correspondence()   # games by letter through the door
 panel = panel_link.Panel(log_mode=convo.indicator)
 # the last few exchanges (voice and panel alike, RAM only), forgotten after a few quiet minutes
 chat = chat_memory.ChatMemory()
+plan_book = plans.Plans()                 # plans you mention, asked about later (plans.py)
+thinking_words = turn_taking.ThinkingWords()   # name her brain once per talk, then "Hmm, let me think."
 
 # detective Chatty: records her own mic stream in the CHATTY_SLEUTH window (off when unset)
 detective = sleuth.Sleuth(rate=CAPTURE_RATE, face_send=face.send, notice=face.notice).start()
@@ -827,11 +849,18 @@ def wake_up(source: str, conf: float = None, who: str = None):
     _woke(source, conf, who)
     if mode == "resting":
         say(good_morning())
+    elif callback_due(source):
+        say(plan_book.greeting())   # "Hi! Before I forget: how did the job interview go?"
     elif who:
         say(pick([f"Hi {who}! What's up?", f"Hey {who}! What can I do for you?", f"Yes, {who}?"]))
     else:
         say(pick(GREETINGS))
     start_listening(LISTEN_SECONDS)
+
+
+def callback_due(source: str) -> bool:
+    """A plan you mentioned is due to be asked about: daytime, by voice or tap, not the panel."""
+    return source != "panel" and not quiet_hours.is_night() and plan_book.due() is not None
 
 
 mode = "sleep"          # "sleep" (waiting for name), "active", "resting" (put to bed), "confirm"
@@ -1144,6 +1173,9 @@ def answer(prompt: str, cloud_ok: bool = False, local_guess: Optional[str] = Non
                 # small talk: hellos, "how are you?", "I'm not home right now"
                 reply = chit_chat(prompt)
             if reply is None:
+                # "I have a job interview tomorrow": good luck now, "how did it go?" tomorrow
+                reply = plan_book.note(prompt)
+            if reply is None:
                 # a tribute to ELIZA (MIT, 1966): "who is ELIZA?", and now and then "Please go on."
                 reply = eliza.about(prompt) or eliza.go_on(prompt)
             if reply is not None:
@@ -1174,13 +1206,18 @@ def answer(prompt: str, cloud_ok: bool = False, local_guess: Optional[str] = Non
                         else:
                             tier, reply = "encyclopedia", encyclopedia.NOT_IN_TEXT
                 if looked_up == "none" and not (relay.ENABLED and fact_check.skip_local(prompt)):
+                    nudge = None
                     if TIER_LINES and local_llm.will_try(prompt):
-                        # the Pi model takes a few seconds; the bigger brain is on another computer
-                        say(pick(REMOTE_THINKING_LINES if local_llm.remote_suits(prompt)
-                                 else LOCAL_THINKING_LINES))
+                        # the Pi model takes a few seconds; the bigger brain is on another computer.
+                        # Named once per talk; later questions get a short "Hmm, let me think."
+                        remote = local_llm.remote_suits(prompt)
+                        full = thinking_words.before(chat.session_id(), "remote" if remote else "local")
+                        say(pick(SHORT_THINKING_LINES if full == "short" else
+                                 REMOTE_THINKING_LINES if remote else LOCAL_THINKING_LINES))
                         face.state("thinking")
+                        nudge = (turn_taking.STILL_THINKING_SECONDS, still_thinking)
                     reply = unless_red(local_llm.ask, prompt, session_id or "default",
-                                       history=chat.messages())
+                                       history=chat.messages(), _nudge=nudge)
                 if (reply is not None and honesty.too_shaky(local_llm.last_confidence)
                         and asks_question(prompt) and not is_joke_request(prompt)):
                     # her own model was very unsure: "I don't know" beats a guess
@@ -2305,6 +2342,13 @@ def _handle_command(text: str, ran_long: bool = False):
     if prompt in POWER_OFF_PHRASES:
         log_turn("command:power_off", prompt)
         ask_power_off()
+        return
+    plan_words = plan_book.command(prompt) or plan_book.answer(prompt)
+    if plan_words:  # "it went great!" right after "How did the interview go?", "forget my plans"
+        log_turn("plans", prompt, plan_words)
+        chat.add(prompt, plan_words)
+        say(plan_words)
+        go_to_sleep()
         return
     mem = memory.handle(prompt, speaker)
     if mem:
