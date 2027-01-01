@@ -66,6 +66,7 @@ import pluto  # "Pluto is a planet!" gets a playful "Well, actually..."; Pluto's
 import warhol  # Andy Warhol's birthday (Aug 6): 15 minutes of fame, pop art face
 import engines  # Ada Lovelace (Dec 10, Ada Lovelace Day) and Charles Babbage (Dec 26): their engines at work
 import pioneers  # Alan Turing (June 23) and Herman Hollerith (Feb 29, a leap day): a Turing machine, the 1890 tabulator
+import jacquard  # Joseph Marie Jacquard (July 7): his punched-card loom weaving flowers and leaves
 import seasons  # the first day of summer (shades, the money breeze, her shuffle) and spring / fall / winter
 from words import (  # her name, filler, yes/no/thanks and tidy speech (src/words.py)
     WAKE_VARIANTS, FILLER_WORDS, NAME_AFTER, YES_WORDS, THANKS_PHRASES, JUST_NO, CONFIRM_NOISE,
@@ -683,6 +684,7 @@ pluto_day = pluto.PlutoDay(home=anyone_home)   # Feb 4 (Clyde Tombaugh's birthda
 warhol_day = warhol.WarholDay(online=nodes_online, home=anyone_home, send=face.send)   # Aug 6: 15 minutes of fame
 engine_day = engines.EngineDay(home=anyone_home, send=face.send)   # Ada's birthday, Ada Lovelace Day, Babbage's birthday
 pioneer_day = pioneers.PioneerDay(home=anyone_home, send=face.send)   # Turing's birthday, Hollerith's (Feb 28 off leap years)
+jacquard_day = jacquard.JacquardDay(home=anyone_home, send=face.send)   # Jacquard's birthday, July 7
 
 # the things she says on her own, asked in this order each round (first one wins)
 extras = announcements.Lineup([
@@ -694,6 +696,7 @@ extras = announcements.Lineup([
     announcements.Announcer("warhol", "Warhol day", warhol_day.due),
     announcements.Announcer("engines", "Ada and Babbage day", engine_day.due),
     announcements.Announcer("pioneers", "Turing and Hollerith day", pioneer_day.due),
+    announcements.Announcer("jacquard", "Jacquard day", jacquard_day.due),
     announcements.Announcer("rain_ahead", "Rain watch", rain_ahead.due, hat=True),
     announcements.Announcer("forecast", "Forecast desk", desk.due, hat=True),
     announcements.Announcer("watering_tip", "Watering tip", water_tip.due, hat=True),
@@ -1696,6 +1699,18 @@ def pioneers_command(prompt: str, kind: str):
     go_to_sleep()
 
 
+def jacquard_command(prompt: str, kind: str):
+    """'Weave something' -> the loom on her face; 'who was Jacquard?' (jacquard.py)."""
+    reply, mood = jacquard.reply_for(kind)
+    log_turn(f"command:jacquard_{kind}", prompt, reply)
+    chat.add(prompt, reply)
+    msg = jacquard.face_message(kind)
+    if msg:
+        face.send(msg)
+    say(reply, mood)
+    go_to_sleep()
+
+
 def fireside_command(prompt: str, kind: str):
     """'Light the fire' -> she goes to her armchair by the fireplace (and talks from there);
     'put out the fire' -> it burns down and she comes back; 'who are the stockings for?'."""
@@ -2024,6 +2039,10 @@ def _handle_command(text: str, ran_long: bool = False):
     warhol_ask = warhol.asked(prompt)
     if warhol_ask:
         warhol_command(prompt, *warhol_ask)
+        return
+    jacquard_ask = jacquard.asked(prompt)    # before Ada's and Hollerith's: "what did Ada say about the loom", "who invented punch cards"
+    if jacquard_ask:
+        jacquard_command(prompt, jacquard_ask)
         return
     engines_ask = engines.asked(prompt)
     if engines_ask:

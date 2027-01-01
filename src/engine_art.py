@@ -23,6 +23,7 @@ Face message (from the voice node):
     engine:<seconds>:ada | engine:<seconds>:babbage   (at most 5 minutes)
     engine:<seconds>:turing | engine:<seconds>:hollerith   (Alan Turing's and Herman Hollerith's
                                                            machines, drawn by pioneer_art.py)
+    engine:<seconds>:jacquard   (Joseph Marie Jacquard's loom, drawn by loom_art.py)
     engine:off
 """
 from __future__ import annotations
@@ -34,7 +35,7 @@ from math import comb
 from typing import List, Optional, Tuple
 
 MAX_SECONDS = 5 * 60.0
-KINDS = ("ada", "babbage", "turing", "hollerith")   # the last two: pioneer_art.py (pioneers.py)
+KINDS = ("ada", "babbage", "turing", "hollerith", "jacquard")   # turing/hollerith: pioneer_art.py; jacquard: loom_art.py
 
 PAPER = (236, 226, 198)
 INK = (46, 38, 30)
@@ -465,7 +466,18 @@ def _pioneer_art():
     return pioneer_art
 
 
+def _loom_art():
+    try:
+        import loom_art
+    except ImportError:  # running from another folder
+        from . import loom_art  # type: ignore
+    return loom_art
+
+
 def draw(c, w, h, now, kind, start, draw_face, background):
+    if kind == "jacquard":                      # Jacquard's loom
+        _loom_art().draw(c, w, h, now, kind, start, draw_face, background)
+        return
     if kind in ("turing", "hollerith"):         # Alan Turing's and Herman Hollerith's machines
         _pioneer_art().draw(c, w, h, now, kind, start, draw_face, background)
         return
@@ -473,6 +485,8 @@ def draw(c, w, h, now, kind, start, draw_face, background):
 
 
 def status(kind: str) -> str:
+    if kind == "jacquard":
+        return _loom_art().status(kind)
     if kind in ("turing", "hollerith"):
         return _pioneer_art().status(kind)
     return "Turning Babbage's crank" if kind == "babbage" else "Running Ada's Note G"
