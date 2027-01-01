@@ -244,6 +244,15 @@ sudo systemctl restart chatty-voice
   Tombaugh?". All local (voice command before the piano, plus local_skills for door / panel). Pluto's days: Feb 4
   (Tombaugh born 1906) and Feb 18 (Pluto found 1930) she says a line once (Announcer "pluto", CHATTY_PLUTO_TIME 10:00 +
   _WINDOW 600 min, daytime, free, nobody home = notice), pluto.json. CHATTY_PLUTO=0 off. Try: `python3 src/pluto.py "..."`.
+- `warhol.py` + `pop_art.py` (2027-01-01, Vincent asked, free rein): Andy Warhol's birthday (Aug 6, 1928, Pittsburgh). Once,
+  CHATTY_WARHOL_TIME 11:00 + _WINDOW 540 min, daytime, free: "Happy birthday, Andy Warhol!" + the 15-minutes line told honestly
+  ("or so the story goes": printed in his 1968 Stockholm catalog, authorship disputed) and a node that's online (sometimes Tiny)
+  gets 15 minutes of fame. Face message `pop:<seconds>[:<STAR>]` / `pop:off`: her face as four posterized silkscreen-style prints
+  (her own face, four flat color sets, ink slipped off-register) + a marquee with chasing bulbs, the star and the time left;
+  Red Alert and the fireside win, no new games/doodles while it's up. Nobody home = notice + marquee only. Any day: "make me
+  famous" / "give me my 15 minutes of fame" (YOU), "make the rain gauge / Tiny / yourself famous", "pop art portrait" (1 min),
+  "that's enough fame", "who was Andy Warhol?", "what is pop art?", "did Warhol really say that?". Door / quiet panel: words
+  only. warhol.json. CHATTY_WARHOL=0 off. Preview: `python3 scripts/preview_warhol.py [dir]`.
 - `fireside.py` (2026-12-24, Vincent asked for "a place where Chatty goes", after a 1986 pixel holiday card; our own
   drawing, nothing copied): her cozy fireside room, a 160x96 pixel picture scaled up crisp (`fractals.Pixels`, smooth off):
   stone fireplace with a "rising heat" pixel fire (24x22 grid, sparks, glowing logs, firelight flicker = 4 pre-warmed copies of
