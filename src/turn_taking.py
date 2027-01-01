@@ -96,3 +96,23 @@ def should_retry(heard_something: bool, retried: bool, followup: bool) -> bool:
     """After her greeting nobody's question came through: ask once more, but only if she
     heard something (a mumble, a cut-off start), never into silence or a follow-up."""
     return RETRY_LISTEN and heard_something and not retried and not followup
+
+
+# ---------- thinking out loud (2027-01-01) ----------
+# Before the Pi model thinks she names her brain once per conversation ("Let me run that
+# through my local brain."); after that a short "Hmm, let me think." will do, unless the
+# brain changed. If the model is still busy after CHATTY_STILL_THINKING seconds (12; 0 off)
+# she says one "Still thinking. Hang on." so the quiet doesn't feel like she left.
+STILL_THINKING_SECONDS = float(os.getenv("CHATTY_STILL_THINKING", "12"))
+
+
+class ThinkingWords:
+    def __init__(self):
+        self.named = {}          # conversation id -> the brain she last named in it
+
+    def before(self, conversation: str, brain: str) -> str:
+        """'full' = name the brain (first time in this talk, or a different brain), else 'short'."""
+        if self.named.get(conversation) == brain:
+            return "short"
+        self.named = {conversation: brain}      # only the current talk matters
+        return "full"
