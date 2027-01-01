@@ -535,7 +535,8 @@ class FaceModel:
 
     def set_engine(self, value: str, now: float | None = None):
         """'engine:120:ada' (the Analytical Engine on Note G), 'engine:120:babbage',
-        'engine:120:turing' / 'engine:120:hollerith' (pioneer_art.py), 'engine:off'."""
+        'engine:120:turing' / 'engine:120:hollerith' (pioneer_art.py), 'engine:120:jacquard'
+        (loom_art.py), 'engine:off'."""
         now = now or time.time()
         got = engine_art.parse_face_message(value, now)
         if got is None:
