@@ -63,6 +63,7 @@ import sleuth  # detective Chatty: her deerstalker cap on, recording the room at
 import fireside  # "light the fire": she goes to sit in her armchair in a cozy pixel fireside room
 import fireside_sound  # ...with the fire crackling, the clock ticking and a music box (only when asked)
 import pluto  # "Pluto is a planet!" gets a playful "Well, actually..."; Pluto's days in February
+import warhol  # Andy Warhol's birthday (Aug 6): 15 minutes of fame, pop art face
 import seasons  # the first day of summer (shades, the money breeze, her shuffle) and spring / fall / winter
 from words import (  # her name, filler, yes/no/thanks and tidy speech (src/words.py)
     WAKE_VARIANTS, FILLER_WORDS, NAME_AFTER, YES_WORDS, THANKS_PHRASES, JUST_NO, CONFIRM_NOISE,
@@ -677,6 +678,7 @@ feast = thanksgiving.Feast(mesh=node_net, home=anyone_home)
 # a season's first day (the solstices and equinoxes, worked out on the Pi): summer is a party
 season_day = seasons.SeasonDay(home=anyone_home, send=face.send)
 pluto_day = pluto.PlutoDay(home=anyone_home)   # Feb 4 (Clyde Tombaugh's birthday) and Feb 18 (Pluto found)
+warhol_day = warhol.WarholDay(online=nodes_online, home=anyone_home, send=face.send)   # Aug 6: 15 minutes of fame
 
 # the things she says on her own, asked in this order each round (first one wins)
 extras = announcements.Lineup([
@@ -685,6 +687,7 @@ extras = announcements.Lineup([
     announcements.Announcer("thanksgiving", "Thanksgiving", feast.due, after="thanksgiving"),
     announcements.Announcer("season", "Season", season_day.due, after="season"),
     announcements.Announcer("pluto", "Pluto day", pluto_day.due),
+    announcements.Announcer("warhol", "Warhol day", warhol_day.due),
     announcements.Announcer("rain_ahead", "Rain watch", rain_ahead.due, hat=True),
     announcements.Announcer("forecast", "Forecast desk", desk.due, hat=True),
     announcements.Announcer("watering_tip", "Watering tip", water_tip.due, hat=True),
@@ -1651,6 +1654,18 @@ def pluto_command(prompt: str, kind: str):
     go_to_sleep()
 
 
+def warhol_command(prompt: str, kind: str, star: str):
+    """'Make me famous' -> 15 minutes on the marquee; 'pop art portrait' -> four of her (pop_art.py)."""
+    reply, mood = warhol.reply_for(kind, star)
+    log_turn(f"command:warhol_{kind}", prompt, reply)
+    chat.add(prompt, reply)
+    msg = warhol.face_message(kind, star)
+    if msg:
+        face.send(msg)
+    say(reply, mood)
+    go_to_sleep()
+
+
 def fireside_command(prompt: str, kind: str):
     """'Light the fire' -> she goes to her armchair by the fireplace (and talks from there);
     'put out the fire' -> it burns down and she comes back; 'who are the stockings for?'."""
@@ -1975,6 +1990,10 @@ def _handle_command(text: str, ran_long: bool = False):
     pluto_ask = pluto.asked(prompt)
     if pluto_ask:
         pluto_command(prompt, pluto_ask)
+        return
+    warhol_ask = warhol.asked(prompt)
+    if warhol_ask:
+        warhol_command(prompt, *warhol_ask)
         return
     phone_ask = telephone.asked(prompt, last_at=phone_game.last_at)    # before the piano's "play ..."
     if phone_ask:
