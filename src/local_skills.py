@@ -16,6 +16,7 @@ import constitution  # her five laws come first
 import honesty  # "what's your honesty score?"
 import pluto  # "Pluto is a planet!" -> "Well, actually..." (door and quiet panel questions too)
 import warhol  # Andy Warhol, pop art, "15 minutes of fame" (honestly: the quote's story)
+import engines  # Ada Lovelace, Charles Babbage and their engines (honestly: the "first program" debate)
 
 # ----------------------------
 # helpers
@@ -296,6 +297,9 @@ def handle(text: str) -> Optional[str]:
     fame = warhol.answer(text)
     if fame:
         return fame
+    engine = engines.answer(text)
+    if engine:
+        return engine
     t = re.sub(r"[^a-z0-9\s]", "", (text or "").lower())
     # Longer, open-ended requests ("tell me about the history of weather
     # forecasting") are better answered by the AI.

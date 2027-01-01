@@ -29,10 +29,11 @@ try:
     import piano
     import pondering
     import pop_art
+    import engine_art
     import telephone_line
     import trickster
 except ImportError:  # running from another folder
-    from . import chess_match, deerstalker, doodles, dreams, fireside, forecast_hat, games, number_board, imagine, morse, nodes, piano, pondering, pop_art, quiet_hours, seasons, telephone_line, thanksgiving, trickster  # type: ignore
+    from . import chess_match, deerstalker, engine_art, doodles, dreams, fireside, forecast_hat, games, number_board, imagine, morse, nodes, piano, pondering, pop_art, quiet_hours, seasons, telephone_line, thanksgiving, trickster  # type: ignore
 import os
 
 # colors per state (eye/mouth color)
@@ -332,6 +333,7 @@ class FaceModel:
         self.fireside = None      # her cozy fireside room, while she's sitting there (fireside.py)
         self.pop = None           # (until, star): pop art Chatty, four prints + a fame marquee (pop_art.py)
         self._pop_pass = False    # drawing one of the four prints (no status line inside it)
+        self.engine = None        # (until, kind, start): Babbage's engine at work (engine_art.py)
 
         self.blink = 0.0          # 0 = no blink, 1 = fully closed
         self.next_blink = time.time() + self.rng.uniform(2, 5)
@@ -530,6 +532,29 @@ class FaceModel:
             self.pop = None
             self.next_game_at = now + self.rng.uniform(120, 300)
         return bool(self.pop) and not self.red_on(now) and not self.fireside_on(now)
+
+    def set_engine(self, value: str, now: float | None = None):
+        """'engine:120:ada' (the Analytical Engine on Note G), 'engine:120:babbage', 'engine:off'."""
+        now = now or time.time()
+        got = engine_art.parse_face_message(value, now)
+        if got is None:
+            return
+        until, kind = got
+        if until <= now:
+            self.engine = None
+            return
+        if self.chess:
+            self._pause_chess(now)
+        self.doodle = self.game = self.ponder = self.mystery = None   # the engine gets the whole screen
+        start = self.engine[2] if self.engine and self.engine[1] == kind else now
+        self.engine = (until, kind, start)
+        self.last_activity = now
+
+    def engine_on(self, now: float) -> bool:
+        if self.engine and now >= self.engine[0]:
+            self.engine = None
+            self.next_game_at = now + self.rng.uniform(120, 300)
+        return bool(self.engine) and not self.red_on(now) and not self.fireside_on(now)
 
     def set_season(self, value: str, now: float | None = None):
         """'season:summer' (that season's look for a few minutes, any day) or 'season:bills'
@@ -1106,7 +1131,7 @@ class FaceModel:
                     self.game = games.TicTacToe(False, self.rng, now)   # one more!
                 self.next_game_at = now + self.rng.uniform(120, 300)
         elif (self.state == "idle" and now - self.last_activity > BORED_AFTER
-              and now - self.last_activity < sleepy_after(now) and not self.pop_on(now)):
+              and now - self.last_activity < sleepy_after(now) and not self.pop_on(now) and not self.engine_on(now)):
             paused = self.chess_paused
             if paused and now - paused[1] > chess_match.RESUME_WITHIN:
                 self.chess_paused = paused = None     # too long ago; a fresh game next time
@@ -1464,6 +1489,10 @@ class FaceModel:
             pop_art.draw_marquee(c, w, h, now, self.pop[1], self.pop[0])
             self._status(c, now)
             return
+        if self.engine_on(now):
+            engine_art.draw(c, w, h, now, self.engine[1], self.engine[2], lambda pc: self._pop_print(pc, now), BACKGROUND)
+            self._status(c, now)
+            return
         self._draw_drops(c, now)
 
         if self.ponder and self.state == "idle":
@@ -1809,6 +1838,8 @@ class FaceModel:
         label, dots = STATUS.get(self.state, ("", False))
         if self.fireside_on(now) and self.state == "idle":
             label = self.fireside.status(now)
+        elif self.engine_on(now) and self.state == "idle":
+            label = engine_art.status(self.engine[1])
         elif self.dream_mix >= 0.5 and not self.fireside_on(now):
             label = "Dreaming - tap to wake"
         elif self.ponder and self.state == "idle":

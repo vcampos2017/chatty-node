@@ -239,6 +239,8 @@ def read_messages(sock, face: FaceModel, dimmer=None, red=None):
                 face.set_fireside(value)
             elif key == "forecast":   # "forecast:90" / "forecast:off": her weather hat (forecast_hat.py)
                 face.set_forecast(value)
+            elif key == "engine":   # "engine:120:ada" / "engine:120:babbage" / "engine:off" (engine_art.py)
+                face.set_engine(value)
             elif key == "pop":      # "pop:900:RAIN GAUGE" / "pop:60" / "pop:off": pop art Chatty (pop_art.py)
                 face.set_pop(value)
             elif key == "numbers":   # "numbers:slide|1|3|up|78|°F|label|line", "numbers:off" (number_board.py)

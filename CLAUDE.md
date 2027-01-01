@@ -253,6 +253,18 @@ sudo systemctl restart chatty-voice
   famous" / "give me my 15 minutes of fame" (YOU), "make the rain gauge / Tiny / yourself famous", "pop art portrait" (1 min),
   "that's enough fame", "who was Andy Warhol?", "what is pop art?", "did Warhol really say that?". Door / quiet panel: words
   only. warhol.json. CHATTY_WARHOL=0 off. Preview: `python3 scripts/preview_warhol.py [dir]`.
+- `engines.py` + `engine_art.py` (2027-01-01, Vincent asked): Ada Lovelace and Charles Babbage. Their days, once a year each,
+  CHATTY_ENGINES_TIME 10:00 + _WINDOW 600 min, daytime, free: Ada's birthday Dec 10 (1815), Ada Lovelace Day (2nd Tuesday of
+  October, founded 2009 by Suw Charman-Anderson), Babbage's birthday Dec 26 (1791; fireside season: the fire wins the screen,
+  she still says it). Face message `engine:<seconds>:ada|babbage` / `engine:off` (Red Alert and the fireside win): `ada` = the
+  Analytical Engine (card chain, the Store's columns, the Mill's gears, a printed strip) working out B2, B4, B6, B8 with exact
+  fractions (real steps of a textbook recurrence, not a copy of her table); `babbage` = the Difference Engine cranking n*n+n+41
+  by adding differences (prime to n = 39, then 1681 = 41 x 41). Her face watches from a little window. Honest: never built
+  (Difference Engine No. 2 built 1991 by London's Science Museum), "first program" told with the debate (Babbage's unpublished
+  programs, his formulas; her table's operation-4 bug), B8 is what Ada called B7. Any day: "who was Ada Lovelace / Charles
+  Babbage?", "what is the Analytical / Difference Engine?", "was it ever built?", "first computer program?", "Bernoulli
+  numbers?", "Lady Lovelace's objection", the dates, "run Ada's program", "crank the Difference Engine", "stop the engine".
+  Local skills answer before the Wikipedia lookup. engines.json. CHATTY_ENGINES=0 off. Preview: `python3 scripts/preview_engines.py [dir]`.
 - `fireside.py` (2026-12-24, Vincent asked for "a place where Chatty goes", after a 1986 pixel holiday card; our own
   drawing, nothing copied): her cozy fireside room, a 160x96 pixel picture scaled up crisp (`fractals.Pixels`, smooth off):
   stone fireplace with a "rising heat" pixel fire (24x22 grid, sparks, glowing logs, firelight flicker = 4 pre-warmed copies of
